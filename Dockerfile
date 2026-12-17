@@ -1,10 +1,26 @@
 # syntax=docker/dockerfile:1
 # Everything the page needs is fetched once, here, and checked against a fixed checksum.
 # The running container never goes online.
+# The two npm packages come from the npm registry itself, as published: a CDN copy can differ
+# (unpkg once served a different file to GitHub's build machines). Both the archives and the files
+# taken out of them are checked.
+FROM scratch AS npm
+ADD --checksum=sha256:5414fb47b11ae2a8c10a3aac68f833e6fb6e9bde03e9e612ad7da3ea9e9d2663 https://registry.npmjs.org/@huggingface/transformers/-/transformers-4.3.2.tgz /transformers.tgz
+ADD --checksum=sha256:0de27582f3e3189dec4a2082513a0af1ea79ae7fd3039bbfe634a526e173cbe0 https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.31.0-dev.20260914-8d85527a0.tgz /ort.tgz
+FROM nginx:alpine AS unpack
+COPY --from=npm / /npm/
+RUN mkdir /out && cd /out \
+ && tar -xzf /npm/transformers.tgz --strip-components=2 package/dist/transformers.min.js \
+ && tar -xzf /npm/ort.tgz --strip-components=2 package/dist/ort-wasm-simd-threaded.asyncify.wasm package/dist/ort-wasm-simd-threaded.asyncify.mjs \
+ && printf '%s  %s\n' \
+      8b5a3171f8876bab2b1820a7d65eb87628e3d30bb5ea85b9dd398e76eb34decb transformers.min.js \
+      49871f5a4409519797e127440868a6d1923339d9185907f301a5b2a1d90af082 ort-wasm-simd-threaded.asyncify.wasm \
+      0966b6105cd936744498aa60df7a22cbd47af3374dbc64a9ab561c08a71e3611 ort-wasm-simd-threaded.asyncify.mjs \
+    | sha256sum -c - \
+ && chmod 644 *
+
 FROM scratch AS vendor
-ADD --chmod=755 --checksum=sha256:8b5a3171f8876bab2b1820a7d65eb87628e3d30bb5ea85b9dd398e76eb34decb https://unpkg.com/@huggingface/transformers@4.3.2/dist/transformers.min.js /
-ADD --chmod=755 --checksum=sha256:49871f5a4409519797e127440868a6d1923339d9185907f301a5b2a1d90af082 https://unpkg.com/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/ort-wasm-simd-threaded.asyncify.wasm /
-ADD --chmod=755 --checksum=sha256:0966b6105cd936744498aa60df7a22cbd47af3374dbc64a9ab561c08a71e3611 https://unpkg.com/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/ort-wasm-simd-threaded.asyncify.mjs /
+COPY --from=unpack /out/ /
 # Multilingual sentence model (Apache-2.0), 50+ languages including Hebrew.
 ADD --chmod=755 --checksum=sha256:05b570bff786faa5c4604152aa16f19f77ed6dfc31e47dd0f3dd987078693ac7 https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2/resolve/2c4055b12046f11709e9df2c122e59ffbdc2f900/config.json /minilm-2c4055b/
 ADD --chmod=755 --checksum=sha256:3f5961b9ac86288cccdb97f32fb848d6187c78e1603958c53f3ea1f296b7d8a2 https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2/resolve/2c4055b12046f11709e9df2c122e59ffbdc2f900/tokenizer_config.json /minilm-2c4055b/
