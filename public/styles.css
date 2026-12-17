@@ -57,6 +57,8 @@ main { max-width: 1280px; margin: 0 auto; padding: 0 24px 64px; }
 .empty .zone { border: 1.5px dashed var(--axis); border-radius: 14px; background: var(--surface); padding: 48px 32px; display: grid; gap: 16px; justify-items: start; }
 .empty h2 { font-size: 24px; letter-spacing: -.01em; }
 .empty .row { display: flex; gap: 10px; flex-wrap: wrap; }
+.lock { max-width: 460px; } .lock .pw { display: grid; gap: 4px; color: var(--ink-2); font-size: 13px; width: 100%; } .lock .pw .field { color: var(--ink); width: 100%; height: 38px; font-size: 15px; }
+.lock .change { display: grid; gap: 16px; width: 100%; } .lock .change[hidden] { display: none; } .lock .note { color: var(--bad); min-height: 1.4em; margin: 0; } .lock .row { align-items: center; } .lock .forgot { font-size: 13px; }
 .empty .after { margin-top: 16px; color: var(--ink-2); }
 
 .filters { position: sticky; top: 0; z-index: 5; background: var(--plane); padding: 14px 0 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }

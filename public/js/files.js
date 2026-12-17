@@ -1,24 +1,17 @@
-// The uploaded files, kept in this browser (IndexedDB) until "Clear". They never leave this computer.
-const others = typeof BroadcastChannel === 'function' ? new BroadcastChannel('files') : null;
+// The uploaded files, kept in this browser until "Clear", encrypted (vault.js). They never leave this computer.
+import * as idb from './idb.js';
+import * as vault from './vault.js';
 
-const wait = r => new Promise((yes, no) => { r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error); });
-async function within(mode, work) {
-  const open = indexedDB.open('spending', 1);
-  open.onupgradeneeded = () => open.result.createObjectStore('files');
-  const db = await wait(open);
-  try {
-    const t = db.transaction('files', mode), done = new Promise((yes, no) => { t.oncomplete = yes; t.onabort = t.onerror = () => no(t.error); });
-    const [result] = await Promise.all([wait(work(t.objectStore('files'))), done]);
-    return result;
-  } finally { db.close(); }
-}
+const others = typeof BroadcastChannel === 'function' ? new BroadcastChannel('files') : null;
 
 // One at a time and in order, so a save that is still running can never land after "Clear".
 let last = Promise.resolve();
 const queue = job => (last = last.catch(() => {}).then(job));
 
-export const load = () => queue(() => within('readonly', s => s.get('sheets'))).then(x => x ?? []);
-export const save = sheets => queue(() => within('readwrite', s => s.put(sheets, 'sheets'))).then(() => { others?.postMessage('changed'); navigator.storage?.persist?.().catch(() => {}); });
-export const clear = () => queue(() => within('readwrite', s => s.clear())).then(() => others?.postMessage('changed'));
+/** As kept: sealed, or a plain list from before there was a password. */
+export const read = () => queue(() => idb.get('sheets'));
+export const load = () => read().then(x => (vault.isLocked(x) ? vault.open('files', x) : x ?? []));
+export const save = sheets => queue(async () => idb.put('sheets', await vault.seal('files', sheets))).then(() => { others?.postMessage('changed'); navigator.storage?.persist?.().catch(() => {}); });
+export const clear = () => queue(() => idb.remove('sheets')).then(() => others?.postMessage('changed'));
 /** Another tab of this browser added, changed or cleared the files. */
 export const onChange = run => { if (others) others.onmessage = run; };

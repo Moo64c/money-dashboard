@@ -8,11 +8,19 @@ docker compose up -d --build
 
 Open http://localhost:8484 (use `PORT=9000 docker compose up -d` for another port). Stop it with `docker compose down`.
 
-**Privacy.** Statements are never sent anywhere, not even to the container. The page's security policy lets it reach one address only, the saved categories. The container has a read-only disk, no request log, and is bound to this computer. The model runs in a worker that can only load files from this container.
+It also runs as a plain web page on GitHub Pages, with nothing to install: see [GitHub Pages](#github-pages).
 
-**What is kept.** Your files, in this browser's storage for this address (IndexedDB, not encrypted), so a refresh brings them back. **Clear** removes them; **Check import** removes one at a time. Made-up data is not kept. Another browser, a private window or another port starts empty, and a browser may drop the data if the disk fills up or the page goes unused for long, so hold on to the originals.
+**Password.** The first screen asks you to choose a password, and from then on to give it each time. It encrypts everything that is kept: your files and your category choices. Data saved before there were passwords is encrypted the first time you choose one. **Change password** is on the same screen; **Lock** at the top closes the dashboard until the password is given again. There is no way to recover a forgotten password: **Erase the saved data** starts over, and you add your bank files again. **Continue without saving anything** opens the dashboard without touching what is saved, and forgets everything on refresh.
 
-Your category choices are kept separately, in one JSON file in the Docker volume `categories`. It holds payee names and rule texts, plus date, amount and description for payments you changed one at a time. It survives rebuilds and `docker compose down`; `docker compose down -v` deletes it. The Categorize tab can download a copy, which you can drop in again later, or forget everything.
+**Privacy.** Statements are never sent anywhere, not even to the container. The page's security policy lets it reach one address only, the saved categories. The container has a read-only disk, no request log, and is bound to this computer. The model runs in a worker that can only load files from where the page came from.
+
+**What is kept.** Your files, encrypted, in this browser's storage for this address (IndexedDB), so a refresh brings them back. **Clear** removes them; **Check import** removes one at a time. Made-up data is not kept. Another browser, a private window or another port starts empty, and a browser may drop the data if the disk fills up or the page goes unused for long, so hold on to the originals.
+
+Your category choices are kept separately, encrypted, in one file in the Docker volume `categories` (on GitHub Pages: in the browser, next to the files). Inside are payee names and rule texts, plus date, amount and description for payments you changed one at a time. It survives rebuilds and `docker compose down`; `docker compose down -v` deletes it. The Categorize tab can download a copy, which you can drop in again later, or forget everything. That copy is **not** encrypted, so keep it somewhere safe.
+
+The dismissed notices are the only thing kept unencrypted: a list of short ids, in the browser's local storage.
+
+**Encryption.** AES-256-GCM, with a random key that is itself encrypted with a key made from your password (PBKDF2-SHA-256, a million rounds), all by the browser's own Web Crypto. The password and the key never leave the browser and are never stored; changing the password re-encrypts only the key. Code is in `public/js/vault.js`. It protects what is kept against someone who copies the browser profile or the Docker volume. It cannot protect against someone who can run code on your computer while the dashboard is open.
 
 ## The files
 
@@ -48,6 +56,18 @@ The reader finds columns by their headers and also knows `.csv`, `.tsv` and the 
 
 **Teaching the model.** Add example phrases to `model/phrases.txt`, then `cd model && npm install && npm run train`, and rebuild the container. It prints a score on `model/heldout.txt`, phrases it never learns from.
 
+**Code.** No build step: plain JavaScript modules in `public/js`. `app.js` starts things up; `app/` holds the screens: `state.js` (what is shown), `data.js` (files to transactions), `filter.js`, `ui.js` and `picker.js` (shared pieces), `choices.js` (changing categories), `frame.js` (filters, tabs and top bar), `lock.js` (the password screens) and one file per tab in `app/views/`. Reading, analysis and charts are in the files next to `app.js`.
+
 **Tests.** `node --test test/*.mjs` (set `SAMPLE=/path/to/export.xlsx` to also read an account export of your own; keep it outside this folder).
 
 **Private data.** Every name, account and amount in the tests and in the made-up data is invented. Keep it that way: `.gitignore` leaves out spreadsheets, reports and saved categories, but it cannot spot a real name pasted into a test.
+
+## GitHub Pages
+
+The workflow in `.github/workflows/pages.yml` runs the tests on every push to `main`, builds the page with the same Dockerfile (every downloaded file is checked against its checksum) and publishes it. To turn it on: in the repository's **Settings → Pages**, set **Source** to **GitHub Actions**, then push. To build the same page yourself: `docker build --target pages --output site .`
+
+The published page holds no one's data. Whoever opens it keeps their files and category choices in their own browser, encrypted with their own password; nothing is sent back to GitHub, and the page's security policy forbids it from contacting any address at all. Things to know:
+
+- Your data is tied to the browser and the address. The container at localhost and the page on GitHub do not share anything; move category choices across with **Download a copy** and dropping the file in.
+- All of an account's GitHub Pages sites share one address (`<user>.github.io`), so they could read each other's browser storage. That is what the password is for: without it the data is unreadable.
+- GitHub can change the page. If that worries you, run the container instead.
