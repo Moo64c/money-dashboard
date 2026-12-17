@@ -64,10 +64,10 @@ The reader finds columns by their headers and also knows `.csv`, `.tsv` and the 
 
 ## GitHub Pages
 
-The workflow in `.github/workflows/pages.yml` runs the tests on every push to `main`, builds the page with the same Dockerfile (every downloaded file is checked against its checksum) and publishes it. To turn it on: in the repository's **Settings → Pages**, set **Source** to **GitHub Actions**, then push. To build the same page yourself: `docker build --target pages --output site .`
+The workflow in `.github/workflows/pages.yml` runs the tests on every push to `main`, builds the page with the same Dockerfile (every downloaded file is checked against its checksum) and publishes it. To turn it on: in the repository's **Settings → Pages**, set **Source** to **GitHub Actions** (not “Deploy from a branch”, which publishes this README instead), then push or re-run the workflow. To build the same page yourself: `docker build --target pages --output site .`
 
 The published page holds no one's data. Whoever opens it keeps their files and category choices in their own browser, encrypted with their own password; nothing is sent back to GitHub, and the page's security policy forbids it from contacting any address at all. Things to know:
 
 - Your data is tied to the browser and the address. The container at localhost and the page on GitHub do not share anything; move category choices across with **Download a copy** and dropping the file in.
-- All of an account's GitHub Pages sites share one address (`<user>.github.io`), so they could read each other's browser storage. That is what the password is for: without it the data is unreadable.
+- All of an account's GitHub Pages sites share one address (`<user>.github.io`, or the account's own domain if it has one, with each repository in a folder), so they, and the account's main site, could read each other's browser storage. That is what the password is for: without it the data is unreadable, and the key exists only in the open tab's memory.
 - GitHub can change the page. If that worries you, run the container instead.
