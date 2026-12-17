@@ -1,0 +1,168 @@
+// Hand-drawn SVG charts. Every chart shares one hover model: snap to a column, list every series.
+import { h, s, bdi, showTip, hideTip } from './dom.js';
+
+function niceMax(v) {
+  if (v <= 0) return { max: 1, step: 1 };
+  const raw = v / 4, p = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(k => k * p).find(k => k >= raw);
+  return { max: Math.ceil(v / step - 1e-9) * step, step };
+}
+const roundedBottom = (x, y, w, ht, r) => { r = Math.min(r, w / 2, ht); return `M${x},${y}V${y + ht - r}q0,${r} ${r},${r}h${w - 2 * r}q${r},0 ${r},${-r}V${y}z`; };
+const roundedTop = (x, y, w, ht, r) => { r = Math.min(r, w / 2, ht); return `M${x},${y + ht}V${y + r}q0,${-r} ${r},${-r}h${w - 2 * r}q${r},0 ${r},${r}V${y + ht}z`; };
+
+/**
+ * columns: [{label, tick}], series: [{id, name, color, values, width?}]
+ * kind: 'stack' | 'share' | 'lines'. `line` overlays one series as a line on a stack.
+ * `down` is stacked below zero. `shade` tints columns, `selected` outlines one, `labels` are written on the columns, `tip` replaces the hover rows.
+ */
+export function plot({ columns, series, kind = 'stack', line, fmt, axis, onPick, height = 280, endLabels, total = true, name, down = [], shade, selected = -1, labels, tip }) {
+  const box = h('div', { style: { 'min-height': `${height}px` } }); // keeps the page from jumping while it is redrawn
+  const draw = () => {
+    const W = Math.max(280, box.clientWidth || 800), n = columns.length;
+    const left = 52, right = endLabels ? 56 : 8, top = 10, bottom = 26, H = height;
+    const iw = W - left - right, ih = H - top - bottom, band = iw / n;
+    const totals = columns.map((_, i) => series.reduce((a, x) => a + (x.values[i] || 0), 0));
+    const peak = kind === 'share' ? 1 : kind === 'lines' ? Math.max(...series.flatMap(x => x.values.filter(v => v !== null)), 0) : Math.max(...totals, ...(line ? line.values : [0]));
+    const depth = kind === 'share' ? 0 : -Math.min(0, ...columns.map((_, i) => -down.reduce((a, x) => a + (x.values[i] || 0), 0)), ...(line ? line.values : []), ...(kind === 'lines' ? series.flatMap(x => x.values) : []));
+    const { step } = kind === 'share' ? { step: 0.25 } : niceMax(peak + depth), up = Math.ceil(peak / step - 1e-9), low = Math.ceil(depth / step - 1e-9);
+    const max = (up || (low ? 0 : 1)) * step, min = -low * step;
+    const X = i => left + band * (i + 0.5), Y = v => top + ih - ((v - min) / (max - min)) * ih;
+    const g = [];
+    shade?.forEach((on, i) => { if (on) g.push(s('rect', { x: left + band * i, y: top, width: band, height: ih, fill: 'var(--bad)', 'fill-opacity': 0.1 })); });
+    if (selected >= 0) g.push(s('rect', { x: left + band * selected + 0.75, y: top - 4, width: Math.max(3, band - 1.5), height: ih + 8, rx: 5, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 1.5 }));
+    for (let k = Math.round(min / step); k * step <= max + step / 2; k++) {
+      const v = k * step;
+      g.push(s('line', { class: v ? 'grid' : 'axis', x1: left, x2: W - right, y1: Math.round(Y(v)) + 0.5, y2: Math.round(Y(v)) + 0.5 }));
+      g.push(s('text', { x: left - 8, y: Y(v) + 4, 'text-anchor': 'end' }, kind === 'share' ? `${Math.round(v * 100)}%` : axis(v)));
+    }
+    // Thin out x labels until they fit; year labels win over months.
+    const widest = Math.max(...columns.map(c => c.tick.length)) * 7 + 8;
+    let every = Math.max(1, Math.ceil(widest / band));
+    const anchor = Math.max(0, columns.findIndex(c => /^\d{4}$/.test(c.tick)));
+    if (columns.some(c => /^\d{4}$/.test(c.tick)) && columns.some(c => /^[A-Z]/.test(c.tick))) every = [1, 2, 3, 4, 6, 12].find(k => k >= every) || 12;
+    columns.forEach((c, i) => { if ((((i - anchor) % every) + every) % every === 0) g.push(s('text', { x: X(i), y: H - 6, 'text-anchor': 'middle' }, c.tick)); });
+
+    const hover = s('rect', { x: 0, y: top, width: band, height: ih, fill: 'currentColor', 'fill-opacity': 0.05, visibility: 'hidden' });
+    g.push(hover);
+    const dots = [];
+    const path = (values, color, width) => {
+      let d = '', pen = false;
+      values.forEach((v, i) => { if (v === null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`; pen = true; });
+      const only = values.filter(v => v !== null).length === 1 && values.findIndex(v => v !== null);
+      if (only !== false) g.push(s('circle', { cx: X(only), cy: Y(values[only]), r: 4.5, fill: color }));
+      g.push(s('path', { d, fill: 'none', stroke: color, 'stroke-width': width || 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    };
+    const ring = (values, color, i) => values[i] !== null && values[i] !== undefined && dots.push(s('circle', { cx: X(i), cy: Y(values[i]), r: 4.5, fill: color, stroke: 'var(--surface)', 'stroke-width': 2 }));
+
+    if (kind === 'lines') {
+      for (const x of [...series].reverse()) path(x.values, x.color, x.width);
+      if (endLabels) {
+        const ends = series.map(x => { const i = x.values.findLastIndex(v => v !== null); return i < 0 ? null : { x, i, y: Y(x.values[i]) + 4 }; }).filter(Boolean);
+        for (const e of ends) if (!ends.some(o => o !== e && o.i === e.i && Math.abs(o.y - e.y) < 14 && series.indexOf(o.x) < series.indexOf(e.x))) g.push(s('text', { x: X(e.i) + 8, y: e.y }, e.x.name));
+      }
+    } else {
+      const bw = Math.max(2, Math.min(24, band * 0.72));
+      columns.forEach((_, i) => {
+        let acc = 0;
+        const parts = series.filter(x => x.values[i] > 0);
+        parts.forEach((x, k) => {
+          const v = kind === 'share' ? x.values[i] / totals[i] : x.values[i];
+          const y1 = Y(acc + v), full = Y(acc) - y1, gap = k && full > 3 ? 2 : 0;
+          if (full >= 0.5) g.push(s('path', { d: k === parts.length - 1 ? roundedTop(X(i) - bw / 2, y1, bw, full - gap, 4) : `M${X(i) - bw / 2},${y1}h${bw}v${full - gap}h${-bw}z`, fill: x.color }));
+          acc += v;
+        });
+        let deep = 0;
+        const under = down.filter(x => x.values[i] > 0);
+        under.forEach((x, k) => {
+          const y0 = Y(-deep), full = Y(-deep - x.values[i]) - y0, gap = k && full > 3 ? 2 : 0;
+          if (full >= 0.5) g.push(s('path', { d: k === under.length - 1 ? roundedBottom(X(i) - bw / 2, y0 + gap, bw, full - gap, 4) : `M${X(i) - bw / 2},${y0 + gap}h${bw}v${full - gap}h${-bw}z`, fill: x.color }));
+          deep += x.values[i];
+        });
+        const text = labels?.(i);
+        if (text && band >= text.length * 7 + 6) g.push(s('text', { x: X(i), y: deep > acc ? Y(-deep) + 14 : Y(acc) - 5, 'text-anchor': 'middle' }, text));
+      });
+      if (line && kind === 'stack') path(line.values, line.color, 2);
+    }
+
+    const layer = s('g', {});
+    const hit = s('rect', { class: 'hit', x: left, y: 0, width: iw, height: H, fill: 'transparent' });
+    const svg = s('svg', { class: 'plot', viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', tabindex: 0, 'aria-label': `${name}. Use the arrow keys to read values, or switch to the table.`, ...(onPick ? { 'data-pick': '' } : {}) }, g, layer, hit);
+    let at = -1;
+    const focus = (i, cx, cy) => {
+      at = Math.max(0, Math.min(n - 1, i));
+      hover.setAttribute('x', left + band * at);
+      hover.setAttribute('visibility', 'visible');
+      dots.length = 0;
+      if (kind === 'lines') series.forEach(x => ring(x.values, x.color, at));
+      if (line && kind === 'stack') ring(line.values, line.color, at);
+      layer.replaceChildren(...dots);
+      const rows = [...series].reverse().filter(x => x.values[at]).map(x => ({ color: x.color, name: x.name, value: fmt(x.values[at]) + (kind === 'share' ? ` · ${Math.round(x.values[at] / totals[at] * 100)}%` : '') }));
+      if (kind === 'lines') rows.reverse();
+      if (line) rows.unshift({ color: line.color, name: line.name, value: fmt(line.values[at]) });
+      if (total && kind !== 'lines' && series.length > 1) rows.push({ name: 'Total', value: fmt(totals[at]) });
+      if (tip) rows.splice(0, rows.length, ...tip(at));
+      if (!rows.length) rows.push({ name: 'Nothing', value: fmt(0) });
+      const r = svg.getBoundingClientRect();
+      showTip(cx ?? r.left + X(at) * r.width / W, cy ?? r.top + 40, columns[at].label, rows);
+    };
+    const leave = () => { hover.setAttribute('visibility', 'hidden'); layer.replaceChildren(); hideTip(); };
+    const index = e => { const r = svg.getBoundingClientRect(); return Math.floor(((e.clientX - r.left) * W / r.width - left) / band); };
+    hit.addEventListener('pointermove', e => focus(index(e), e.clientX, e.clientY));
+    hit.addEventListener('pointerleave', leave);
+    svg.addEventListener('blur', leave);
+    if (onPick) hit.addEventListener('click', e => { hideTip(); onPick(columns[Math.max(0, Math.min(n - 1, index(e)))]); });
+    svg.addEventListener('keydown', e => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); focus(at < 0 ? n - 1 : at + (e.key === 'ArrowRight' ? 1 : -1)); }
+      else if (e.key === 'Enter' && onPick && at >= 0) { hideTip(); onPick(columns[at]); }
+      else if (e.key === 'Escape') leave();
+    });
+    box.replaceChildren(svg);
+  };
+  let width = 0;
+  new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w && w !== width) { width = w; draw(); } }).observe(box);
+  return box;
+}
+
+/**
+ * The split of one total: parts [{id, name, color, total}]. Every part is also in the list beside it, with its amount,
+ * so nothing has to be read off an angle. onPick(id) makes parts clickable; "others" never is.
+ */
+export function pie({ parts, fmt, onPick, name }) {
+  const all = parts.reduce((a, p) => a + p.total, 0), last = p => p.id === '~rest' || p.id === 'other';
+  const list = parts.filter(p => p.total > 0).sort((a, b) => last(a) - last(b) || b.total - a.total);
+  const R = 100, r = 64, at = (a, d) => `${(Math.sin(a) * d).toFixed(3)},${(-Math.cos(a) * d).toFixed(3)}`;
+  const share = p => { const v = p.total / all * 100; return v < 1 ? '<1%' : `${Math.round(v)}%`; };
+  const head = h('span', { class: 'muted' }), figure = h('strong'), note = h('span', { class: 'muted' });
+  const marks = [], rows = [];
+  const show = i => {
+    const p = list[i];
+    head.replaceChildren(p ? bdi(p.name) : 'Total'); figure.textContent = fmt(p ? p.total : all); note.textContent = p ? share(p) : '';
+    marks.forEach((m, k) => m.classList.toggle('dim', Boolean(p) && k !== i)); rows.forEach((m, k) => m.classList.toggle('on', k === i));
+  };
+  let a = 0;
+  list.forEach((p, i) => {
+    const b = a + p.total / all * 2 * Math.PI, big = b - a > Math.PI ? 1 : 0, go = onPick && p.id !== '~rest' ? () => onPick(p.id) : null;
+    const d = list.length === 1 ? `M0,${-R}A${R},${R} 0 1 1 0,${R}A${R},${R} 0 1 1 0,${-R}M0,${-r}A${r},${r} 0 1 0 0,${r}A${r},${r} 0 1 0 0,${-r}z` : `M${at(a, R)}A${R},${R} 0 ${big} 1 ${at(b, R)}L${at(b, r)}A${r},${r} 0 ${big} 0 ${at(a, r)}z`;
+    marks.push(s('path', { d, fill: p.color, class: go ? 'go' : '', onpointerenter: () => show(i), onpointerleave: () => show(-1), ...(go ? { onclick: go } : {}) }));
+    rows.push(h(go ? 'button' : 'div', { ...(go ? { type: 'button', onclick: go, onfocus: () => show(i), onblur: () => show(-1) } : {}), class: 'slice', onpointerenter: () => show(i), onpointerleave: () => show(-1) },
+      h('i', { class: 'sw', style: { background: p.color } }), h('span', { class: 'nm' }, bdi(p.name)), h('span', { class: 'num muted' }, share(p)), h('span', { class: 'num' }, fmt(p.total))));
+    a = b;
+  });
+  show(-1);
+  return h('div', { class: 'pie' }, h('div', { class: 'ring' }, s('svg', { viewBox: '-101 -101 202 202', role: 'img', 'aria-label': `${name}. The amounts are in the list that follows.` }, marks), h('div', { class: 'mid' }, head, figure, note)), h('div', { class: 'slices' }, rows));
+}
+
+export function legend(series, { toggle, hidden, lines } = {}) {
+  return h('div', { class: 'legend' }, series.map(x => {
+    const body = [h('i', { class: lines || x.line ? 'ln' : 'sw', style: { background: x.color } }), bdi(x.name)];
+    return toggle ? h('button', { type: 'button', 'aria-pressed': String(!hidden.has(x.id)), title: 'Show or hide', onclick: () => toggle(x.id) }, body) : h('span', { class: 'k' }, body);
+  }));
+}
+
+export function sparkline(values, label) {
+  const W = 84, H = 22, max = Math.max(...values) || 1, bw = W / values.length;
+  return s('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': label }, values.map((v, i) => {
+    const ht = v ? Math.max(2, v / max * H) : 0;
+    return s('rect', { x: i * bw + 1, y: H - ht, width: Math.max(1, bw - 2), height: ht, rx: 1, fill: i === values.length - 1 ? 'var(--s1)' : 'var(--soft)' });
+  }));
+}

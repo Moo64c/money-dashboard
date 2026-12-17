@@ -1,0 +1,14 @@
+node_modules
+.vscode
+.DS_Store
+
+# Bank statements, reports and saved categories are private. Never commit them.
+*.xls
+*.xlsx
+*.xlsm
+*.csv
+*.tsv
+*.pdf
+*categories*.json
+# Invented data, for the test of the old Excel format.
+!test/old-format.xls

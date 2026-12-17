@@ -1,0 +1,187 @@
+savings|he|קניתי טבע בבורסה
+savings|he|השקעה לטווח ארוך
+savings|he|כסף לעתיד של הילדים
+savings|en|bought 10 units of S&P
+savings|en|rainy day money put aside
+savings|mix|קניית S&P 500
+savings|mix|הפקדה ל portfolio
+savings|mix|קנייה NVDA בבורסה
+housing|he|תשלום לבעל הבית עבור הדירה
+housing|he|דמי שימוש בדירה חודש מאי
+housing|en|apartment monthly payment to owner
+housing|mix|דירה תל אביב monthly payment
+household|he|תיקון נזילה במטבח
+household|he|צביעת קירות
+household|he|מזגן התקנה ותיקון
+household|en|fixing the leaking sink
+household|en|new sofa and lamps
+household|mix|תיקון dishwasher
+household|mix|ספה חדשה living room
+utilities|he|חשבון אנרגיה דו חודשי
+utilities|en|monthly power usage bill
+utilities|mix|חשבון electricity bill
+telecom|he|חבילת גלישה לנייד
+telecom|he|סים לחו"ל
+telecom|en|data plan for my cell
+telecom|mix|esim גלישה בחו"ל
+groceries|he|קניות לשבת
+groceries|he|חלב ולחם
+groceries|he|מעדניית הגליל
+groceries|en|weekly food shopping
+groceries|en|milk bread and eggs
+groceries|mix|קניות food לשבת
+groceries|mix|organic ירקות טריים
+dining|he|ארוחת ערב עם חברים
+dining|he|בירה עם החברה
+dining|he|שניצליית הפינה
+dining|he|צהריים בעבודה
+dining|en|dinner with friends
+dining|en|lunch at work
+dining|en|noodle house
+dining|mix|brunch עם דנה
+dining|mix|ארוחה ב steakhouse
+dining|mix|beer עם החברה
+transport|he|תיקון האוטו
+transport|he|טיפול עשרת אלפים
+transport|he|קורקינט חשמלי השכרה
+transport|en|new brakes for the car
+transport|en|scooter ride
+transport|mix|טיפול לרכב mazda
+transport|mix|car טיפול שנתי
+travel|he|חופשה ביוון
+travel|he|כרטיס לרומא
+travel|he|לינה בצפון
+travel|en|weekend trip to Paris
+travel|en|beach villa booking
+travel|mix|טיול ל thailand
+travel|mix|vacation באילת
+shopping|he|חולצות ומכנסיים
+shopping|he|אוזניות אלחוטיות
+shopping|he|מעיל חורף
+shopping|en|winter coat and boots
+shopping|en|new laptop and headphones
+shopping|mix|קניתי iphone חדש
+shopping|mix|נעלי running
+entertainment|he|הצגה בהבימה
+entertainment|he|כניסה לפארק מים
+entertainment|he|פסטיבל ג'אז
+entertainment|en|live show at the arena
+entertainment|en|escape room with the kids
+entertainment|mix|כרטיס ל festival
+subscriptions|he|אחסון בענן
+subscriptions|he|חידוש רישיון תוכנה שנתי
+subscriptions|en|yearly app renewal
+subscriptions|mix|חידוש premium חודשי
+fitness|he|תספורת וצבע
+fitness|he|אימון אישי
+fitness|he|לק ג'ל
+fitness|en|haircut and color
+fitness|en|personal trainer sessions
+fitness|mix|אימון crossfit אישי
+fitness|mix|טיפול facial
+health|he|בדיקת דם
+health|he|סתימה ושורש
+health|he|משקפי ראייה
+health|en|blood test
+health|en|root canal
+health|en|new glasses prescription
+health|mix|טיפול physiotherapy לגב
+health|mix|בדיקת MRI
+education|he|גן של נועם
+education|he|ספרי לימוד לכיתה ג
+education|he|סמסטר ב
+education|he|תנועת נוער מחנה קיץ
+education|en|summer camp for the kids
+education|en|second semester payment
+education|en|piano teacher
+education|mix|שיעורי english לילדים
+education|mix|bootcamp לימודי תכנות
+pets|he|אוכל לחתול
+pets|he|חיסון לכלב
+pets|en|cat litter and treats
+pets|en|dog grooming
+pets|mix|אוכל ל cat
+donations|he|מתנה לחתונה של רועי
+donations|he|יום הולדת לסבתא
+donations|en|wedding present for Roy
+donations|en|helping flood victims
+donations|mix|מתנה birthday לדנה
+insurance|he|פרמיה חודשית מקיף וצד ג
+insurance|en|monthly premium home cover
+insurance|mix|פרמיה car cover
+loans|he|החזר חוב לבנק תשלום 5 מתוך 36
+loans|en|installment 5 of 36 debt payback
+loans|mix|החזר debt חודשי
+taxes|he|דוח חניה של העירייה
+taxes|he|חידוש דרכון
+taxes|he|תשלום לרשות המקומית
+taxes|en|passport renewal fee
+taxes|en|parking ticket from the city
+taxes|mix|חידוש passport
+fees|he|דמי טיפול בחשבון
+fees|en|charge for currency conversion
+fees|mix|דמי conversion מטח
+none|he|אבי כהן
+none|he|תודה
+none|he|לפי סיכום
+none|he|יוסי
+none|en|thanks
+none|en|as agreed
+none|en|John Miller
+none|en|ref 88213 abc
+none|mix|תודה bro
+none|mix|עבור John
+none|he|תשלום שני
+none|en|second payment
+savings|he|קנייה של מניית בנק הפועלים
+savings|he|ני"ע זרים
+savings|he|סל מניות עולמי
+savings|en|bought Tesla shares
+savings|en|monthly deposit into my portfolio
+savings|mix|נייר ערך VOO
+savings|mix|קניית Nvidia בארה"ב
+housing|he|שכירות דירה אוגוסט
+housing|mix|שכירות August
+household|he|מתקין מדפים
+household|en|broken window replaced
+utilities|mix|חשמל January bill
+telecom|en|prepaid sim top up
+groceries|he|פירות מהשוק
+groceries|en|fruit stand
+groceries|mix|קניות לבית at the market
+dining|he|המבורגר עם הילדים
+dining|en|tapas with colleagues
+dining|mix|קפה with Maya
+transport|he|פנצ'ר בגלגל
+transport|en|windshield wipers
+transport|mix|חניה at airport
+travel|he|צימר בצפון לסופש
+travel|en|ferry to the island
+travel|mix|מלון in Rome
+shopping|he|נעלי בית
+shopping|en|gaming keyboard
+shopping|mix|ג'ינס levis
+entertainment|he|כרטיסים להופעה של עומר אדם
+entertainment|en|aquarium visit with kids
+entertainment|mix|סרט imax
+fitness|he|איפור וסידור שיער
+fitness|en|boxing class
+health|he|תור לאורתופד
+health|en|eye exam
+health|mix|therapy פגישה
+education|he|מורה פרטית לאנגלית
+education|en|toddler daycare March
+education|mix|קורס python
+pets|he|תספורת לכלב
+pets|mix|וטרינר for Luna
+donations|he|מתנת לידה לנועם
+donations|en|bar mitzvah present
+insurance|en|yearly motorbike policy
+loans|he|החזר להורים על ההלוואה
+taxes|he|אגרה לבית המשפט
+taxes|en|fine for speeding
+fees|he|עלות המרת מטבע
+none|he|עבור דני
+none|en|see you soon
+none|mix|thanks אחי
+none|he|חלק ב

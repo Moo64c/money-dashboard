@@ -1,0 +1,16 @@
+services:
+  dashboard:
+    build: .
+    image: spending-dashboard
+    container_name: spending-dashboard
+    # Reachable from this computer only.
+    ports: ["127.0.0.1:${PORT:-8484}:8080"]
+    # The only thing kept: your category choices. Statements are read in the browser and never get here.
+    volumes: ["categories:/data"]
+    # Everything else is read-only, with scratch space in memory.
+    read_only: true
+    tmpfs: ["/tmp:size=8m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  categories:

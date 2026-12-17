@@ -1,0 +1,1 @@
+{ "private": true, "type": "module", "scripts": { "train": "node train.mjs" }, "dependencies": { "@huggingface/transformers": "4.3.2" } }
