@@ -5,6 +5,7 @@ import { bdi, h, hideTip } from '../dom.js';
 import { groupChecks } from '../enrich.js';
 import { CATEGORIES, GROUPS } from '../lexicon.js';
 import { detectLayout } from '../table.js';
+import { pickImport } from './backup.js';
 import { hasRules } from './choices.js';
 import { clearFiles, rebuild } from './data.js';
 import { counted, earned, matches, range, setFilter, side, slice, turn } from './filter.js';
@@ -129,6 +130,7 @@ export function render() {
       h('p', {}, 'The account movements (.xlsx) and the card statements (.xls, one per card and month), as downloaded from Leumi’s website. Add them all at once, overlapping periods are fine.'),
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary', onclick: () => $('file').click() }, 'Choose files'), h('button', { type: 'button', class: 'btn', onclick: () => { const sheet = demoSheet(); S.sheets = [{ demo: true, file: 'Made-up data', sheet, layout: detectLayout(sheet) }]; rebuild(); } }, 'Try it with made-up data'))),
       h('p', { class: 'after' }, S.guest ? 'Your files stay on this computer and nothing is saved: a refresh forgets them.' : 'Your files stay on this computer. They are kept in this browser, encrypted with your password, until you press Clear.'),
+      h('p', { class: 'after' }, h('button', { type: 'button', class: 'link', onclick: pickImport }, 'Import category choices'), ' exported earlier, here or in another browser.'),
       hasRules() && h('p', { class: 'after' }, `${count(S.rules.payees.length + S.rules.words.length + Object.keys(S.rules.single).length, 'saved category choice')} will be applied.`)));
     return;
   }

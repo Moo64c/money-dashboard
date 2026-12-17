@@ -1,10 +1,10 @@
 // Changing categories and names, with undo.
-import { download, toast } from '../dom.js';
+import { toast } from '../dom.js';
 import { isNarrow, ruleMatches, txKey } from '../enrich.js';
 import { CATEGORIES } from '../lexicon.js';
 import { clean, norm } from '../text.js';
 import { recompute, setRules, withRule } from './data.js';
-import { RULES_KIND, S } from './state.js';
+import { S } from './state.js';
 
 export function applyRule(rule, text) {
   const before = structuredClone(S.rules);
@@ -44,4 +44,3 @@ export function renamePayee(p, name) {
 }
 
 export const hasRules = () => S.rules.payees.length + S.rules.words.length + Object.keys(S.rules.single).length > 0;
-export const backUp = () => download('my-categories.json', 'application/json', JSON.stringify({ kind: RULES_KIND, ...S.rules }, null, 1));

@@ -4,7 +4,8 @@ import { bdi, h, toast } from '../../dom.js';
 import { alike, groupChecks, ruleMatches, txKey } from '../../enrich.js';
 import { CATEGORIES, GROUPS, METHODS } from '../../lexicon.js';
 import { clean, norm } from '../../text.js';
-import { applyRule, backUp, hasRules, setOneCategory, setPayeeCategory } from '../choices.js';
+import { backupTools } from '../backup.js';
+import { applyRule, hasRules, setOneCategory, setPayeeCategory } from '../choices.js';
 import { recompute, ruleId, setRules } from '../data.js';
 import { setFilter } from '../filter.js';
 import { renderView } from '../frame.js';
@@ -72,8 +73,8 @@ export function categorize(v) {
       h('tbody', {}, made.map(([id, c]) => { const r = v.now.filter(x => x.cat === id); return h('tr', { class: 'row' }, h('td', {}, bdi(c.name)), h('td', {}, GROUPS[c.group].name), h('td', { class: 'num' }, r.length.toLocaleString('en')), h('td', { class: 'num' }, money(sum(r.map(x => x.abs)))),
         h('td', { class: 'num' }, h('button', { type: 'button', class: 'link', onclick: () => editCategory(id, null) }, 'Change'), ' ', h('button', { type: 'button', class: 'link', onclick: () => remove(id) }, 'Delete'))); }))))));
   cards.push(h('section', { class: 'card', 'aria-label': 'Your rules' },
-    h('header', {}, h('div', {}, h('h2', {}, 'Your rules'), h('p', {}, 'Fill in text, an amount, or both. Text is looked for in the payee, description and comment, in any language.')), hasRules() && h('div', { class: 'tools' },
-      h('button', { type: 'button', class: 'btn', title: 'Not encrypted: keep it somewhere safe', onclick: backUp }, 'Download a copy (not encrypted)'), h('button', { type: 'button', class: 'btn', title: 'Removes your choices, rules and names. Your own categories stay.', onclick: () => drop(() => { S.rules = { ...noRules(), links: S.rules.links, cats: S.rules.cats }; }, 'All your category choices are gone.') }, 'Forget all'))),
+    h('header', {}, h('div', {}, h('h2', {}, 'Your rules'), h('p', {}, 'Fill in text, an amount, or both. Text is looked for in the payee, description and comment, in any language.')), h('div', { class: 'tools' },
+      ...backupTools(), hasRules() && h('button', { type: 'button', class: 'btn', title: 'Removes your choices, rules and names. Your own categories stay.', onclick: () => drop(() => { S.rules = { ...noRules(), links: S.rules.links, cats: S.rules.cats }; }, 'All your category choices are gone.') }, 'Forget all'))),
     h('form', { class: 'inline', onsubmit: e => { e.preventDefault(); const rule = fromDraft(); if (!usable(rule) || !rule.cat) { toast('Enter some text or an amount, and choose a category.'); return; } S.draft = noDraft(); applyRule(rule, `${CATEGORIES[rule.cat].name} now applies to everything this rule matches.`); } },
       h('label', {}, 'Contains ', field('text', { dir: 'auto' })),
       h('label', {}, 'Amount from ', field('min', { type: 'number', step: 'any', min: 0, class: 'field amt' })), h('label', {}, 'to ', field('max', { type: 'number', step: 'any', min: 0, class: 'field amt' })),

@@ -16,7 +16,10 @@ It also runs as a plain web page on GitHub Pages, with nothing to install: see [
 
 **What is kept.** Your files, encrypted, in this browser's storage for this address (IndexedDB), so a refresh brings them back. **Clear** removes them; **Check import** removes one at a time. Made-up data is not kept. Another browser, a private window or another port starts empty, and a browser may drop the data if the disk fills up or the page goes unused for long, so hold on to the originals.
 
-Your category choices are kept separately, encrypted, in one file in the Docker volume `categories` (on GitHub Pages: in the browser, next to the files). Inside are payee names and rule texts, plus date, amount and description for payments you changed one at a time. It survives rebuilds and `docker compose down`; `docker compose down -v` deletes it. The Categorize tab can download a copy, which you can drop in again later, or forget everything. That copy is **not** encrypted, so keep it somewhere safe.
+Your category choices are kept separately, encrypted, in one file in the Docker volume `categories` (on GitHub Pages: in the browser, next to the files). Inside are payee names and rule texts, plus date, amount and description for payments you changed one at a time. It survives rebuilds and `docker compose down`; `docker compose down -v` deletes it. The Categorize tab can forget everything, and has **Import** and **Export** (also on the start screen, before any files are added):
+
+- **Export** saves your choices as a JSON file anyone can read; keep it somewhere safe. **Export encrypted** saves one that opens only with your password, in any browser, even after you change the password there.
+- **Import** takes either kind (a file from another password asks for that password). If you already have choices, it asks whether to add the file's to yours, where the file wins on the same payee, rule or payment, or to replace yours. Both can be undone. Importing the same file twice changes nothing. Dropping a `.json` file on the page does the same.
 
 The dismissed notices are the only thing kept unencrypted: a list of short ids, in the browser's local storage.
 
@@ -68,6 +71,6 @@ The workflow in `.github/workflows/pages.yml` runs the tests on every push to `m
 
 The published page holds no one's data. Whoever opens it keeps their files and category choices in their own browser, encrypted with their own password; nothing is sent back to GitHub, and the page's security policy forbids it from contacting any address at all. Things to know:
 
-- Your data is tied to the browser and the address. The container at localhost and the page on GitHub do not share anything; move category choices across with **Download a copy** and dropping the file in.
+- Your data is tied to the browser and the address. The container at localhost and the page on GitHub do not share anything; move category choices across with **Export encrypted** on one and **Import** on the other.
 - All of an account's GitHub Pages sites share one address (`<user>.github.io`, or the account's own domain if it has one, with each repository in a folder), so they, and the account's main site, could read each other's browser storage. That is what the password is for: without it the data is unreadable, and the key exists only in the open tab's memory.
 - GitHub can change the page. If that worries you, run the container instead.

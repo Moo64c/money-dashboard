@@ -11,8 +11,9 @@ import { detectLayout, extract, mergeFiles } from '../table.js';
 import { norm } from '../text.js';
 import { render, renderTop } from './frame.js';
 import { openImport } from './import-check.js';
+import { importRules } from './backup.js';
 import { HUSHED } from './notices.js';
-import { $, RULES_KIND, S, count, noRules } from './state.js';
+import { $, RULES_KIND, S, noRules } from './state.js';
 
 export async function addFiles(list) {
   const problems = [];
@@ -20,7 +21,7 @@ export async function addFiles(list) {
   for (const file of list) {
     if (list.length > 5) { $('status').textContent = `Reading file ${++n} of ${list.length}…`; await new Promise(r => setTimeout(r)); }
     try {
-      if (/\.json$/i.test(file.name)) { loadRules(JSON.parse(await file.text())); added++; continue; }
+      if (/\.json$/i.test(file.name)) { await importRules(file); continue; }
       const found = (await readWorkbook(file.name, await file.arrayBuffer())).map(sheet => ({ file: file.name, sheet, layout: detectLayout(sheet) }));
       const copy = x => S.sheets.some(y => !y.demo && y.file === x.file && y.sheet.name === x.sheet.name && y.sheet.rows.length === x.sheet.rows.length && JSON.stringify(y.sheet.rows) === JSON.stringify(x.sheet.rows));
       if (found.some(copy)) { problems.push(`${file.name} is already here.`); continue; }
@@ -81,7 +82,7 @@ export async function clearFiles() {
 }
 
 /** Accepts only what this dashboard writes, from the container or from a file. */
-function readRules(j) {
+export function readRules(j) {
   if (j?.kind !== RULES_KIND || !Array.isArray(j.payees)) throw new SyntaxError('rules');
   const pick = (o, test) => Object.fromEntries(Object.entries(o).filter(([, v]) => test(v)));
   const str = v => typeof v === 'string' && v !== '', plain = o => (o && typeof o === 'object' && !Array.isArray(o) ? o : {});
@@ -95,15 +96,22 @@ function readRules(j) {
     links: pick(plain(j.links), str),
   };
 }
-function loadRules(j) {
-  let r = readRules(j);
+/** Choices from a file added to mine. Where both say something about the same payee, rule or payment, the file wins. */
+export function mergeRules(mine, theirs) {
+  let r = theirs;
   // The same category made twice, here and in the file, is one category.
   for (const [id, c] of Object.entries(r.cats)) {
-    const twin = Object.entries(S.rules.cats).find(([k, q]) => k !== id && norm(q.name) === norm(c.name) && (q.group === 'income') === (c.group === 'income'))?.[0];
-    if (twin) { delete r.cats[id]; r = JSON.parse(JSON.stringify(r).replaceAll(`"${id}"`, `"${twin}"`)); }
+    const twin = Object.entries(mine.cats).find(([k, q]) => k !== id && norm(q.name) === norm(c.name) && (q.group === 'income') === (c.group === 'income'))?.[0];
+    if (twin) { r = JSON.parse(JSON.stringify(r).replaceAll(`"${id}"`, `"${twin}"`)); delete r.cats[twin]; }
   }
-  setRules({ cats: { ...S.rules.cats, ...r.cats }, payees: [...S.rules.payees, ...r.payees], single: { ...S.rules.single, ...r.single }, words: r.words.reduce(withRule, S.rules.words), links: { ...S.rules.links, ...r.links } });
-  toast(`Loaded ${count(r.payees.length + r.words.length + Object.keys(r.single).length, 'category choice')}.`);
+  // As when choosing by hand: a newer word about a payee replaces the older one, so importing twice adds nothing.
+  const payees = mine.payees.map(p => ({ ...p }));
+  for (const p of r.payees) {
+    const keys = new Set(p.keys);
+    for (const old of payees) if (old.keys.some(k => keys.has(k))) for (const f of ['name', 'out', 'in']) if (p[f]) delete old[f];
+    payees.push(p);
+  }
+  return { cats: { ...mine.cats, ...r.cats }, payees: payees.filter(p => p.name || p.out || p.in), single: { ...mine.single, ...r.single }, words: r.words.reduce(withRule, mine.words), links: { ...mine.links, ...r.links } };
 }
 export const ruleId = w => JSON.stringify([norm(w.text ?? ''), norm(w.like ?? ''), w.min ?? null, w.max ?? null, w.method ?? '', w.dir ?? (CATEGORIES[w.cat]?.group === 'income' ? 'in' : 'out')]);
 /** Adds a rule; one with the same conditions is replaced, keeping a name or category the new one does not set. */
