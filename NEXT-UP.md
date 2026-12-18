@@ -2,15 +2,7 @@
 
 Open work, most wanted first. Each item says what is wanted and where to start in the code.
 
-## 1. Checks on GitHub
-
-Tests already run before every Pages publish (`.github/workflows/pages.yml`). Still missing:
-
-- A workflow on every push and pull request, not only on `main`.
-- A scan for private data, because the repository is public: spreadsheets, account-number shapes, and Hebrew names or amounts that are not in the invented test data. `.gitignore` can't spot a real name pasted into a test.
-- Fail on invisible or bidi characters in source files (the company commit scanner blocks these locally, but GitHub doesn't).
-
-## 2. Income
+## 1. Income
 
 Income is a switch on the same views as spending. It deserves its own view:
 
@@ -19,7 +11,7 @@ Income is a switch on the same views as spending. It deserves its own view:
 - Changes over time: raises, a stopped benefit, a new source.
 - Something clearer than a pie chart: one row per source with its usual day, usual amount and a small history.
 
-## 3. Other accounts
+## 2. Other accounts
 
 Money already moves between the bank account and savings, deposits, other accounts of yours, stocks and loans. Those categories are left out of spending and income (`notSpending` in `public/js/lexicon.js`, and the **Savings, in and out** card in `public/js/app/views/overview.js`). Build on that:
 
@@ -37,4 +29,5 @@ Money already moves between the bank account and savings, deposits, other accoun
 - A checklist of months by account and card, showing which files are missing.
 - Splitting one payment over several categories.
 - Tagging one-offs and trips, and leaving them out of averages.
+- Amounts in the scan for private data (`scripts/check-repo.mjs` checks names and account numbers, not amounts).
 - Browser tests of the screens (the Cash flow tab once came up empty while every test passed).

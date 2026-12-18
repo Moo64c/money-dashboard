@@ -65,7 +65,7 @@ The reader finds columns by their headers and also knows `.csv`, `.tsv` and the 
 
 **Tests.** `node --test test/*.mjs` (set `SAMPLE=/path/to/export.xlsx` to also read an account export of your own; keep it outside this folder).
 
-**Private data.** Every name, account and amount in the tests and in the made-up data is invented. Keep it that way: `.gitignore` leaves out spreadsheets, reports and saved categories, but it cannot spot a real name pasted into a test.
+**Private data.** Every name, account and amount in the tests and in the made-up data is invented. Keep it that way: `.gitignore` leaves out spreadsheets, reports and saved categories, but it cannot spot a real name pasted into a test. `node scripts/check-repo.mjs` can: it fails on a committed spreadsheet or PDF, an account number, a card number or IBAN that passes its checksum, a Hebrew word in the tests, made-up data, docs or model phrases that is neither in the code's word lists nor in `.github/invented.txt`, and on invisible or direction characters in any file. GitHub runs it with the tests on every push and pull request (`.github/workflows/checks.yml`) and before every Pages publish. If a word it reports is invented, add it to `.github/invented.txt`; if it is real, take it out of the history too.
 
 ## GitHub Pages
 
