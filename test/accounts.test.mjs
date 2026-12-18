@@ -39,7 +39,7 @@ test('a loan: what you received is owed, repayments bring it down', () => {
 });
 
 test('your choices: merge, move, rename; and money back from an unknown payee finds its deposit', () => {
-  const tx = [row(at(2), -10000, 'savings', 'הפקדה לפקדון'), row(at(5), 10100, 'drawn', 'זיכוי מבנק', { payeeId: 'zz' }), row(at(3), -500, 'savings', 'העברה לאחי', { payeeId: 'bro' })];
+  const tx = [row(at(2), -10000, 'savings', 'הפקדה לפקדון'), row(at(5), 10100, 'drawn', 'זיכוי מבנק', { payeeId: 'zz' }), row(at(3), -500, 'savings', 'העברה', { payeeId: 'bro' })];
   assert.deepEqual(Object.keys(by(run(tx))).sort(), ['k:deposit', 'p:bro']);
   assert.equal(by(run(tx))['k:deposit'].gain, 100);
   const mine = run(tx, { merged: { 'p:bro': 'k:deposit' }, names: { 'k:deposit': 'Big deposit' } });
