@@ -7,7 +7,7 @@
 // 4. No invisible or direction characters, which can make code read differently from how it runs.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 const ALLOWED_FILES = { 'test/old-format.xls': '1f7af6e8e5d96e6c0a92aea591f239f0c4d1fef965d97dde7a2ee0634da341eb' };
 const STATEMENT = /\.(xlsx?|xlsm|xlsb|ods|csv|tsv|pdf|numbers|ofx|qif|qfx)$/i;
@@ -16,7 +16,8 @@ const ALLOWLIST = '.github/invented.txt';
 const HIDDEN = /[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
 const HEBREW = /[\u05D0-\u05EA]{2,}/g;
 
-const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+// Tracked files and new ones git does not ignore, so a file is checked before it is added. A file deleted but not yet committed is skipped.
+const files = [...new Set(execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' }).split('\0').filter(Boolean))].filter(f => existsSync(f));
 const invented = new Set(readFileSync(ALLOWLIST, 'utf8').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')));
 const problems = [];
 const say = (file, text) => problems.push(`${file}: ${text}`);
