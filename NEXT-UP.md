@@ -10,6 +10,7 @@ A balance day by day for the next months, from what is already known: salary day
 
 - A value over time for investments that grow without paying out: only a balance you enter shows growth.
 - Card statements as accounts of their own, with what is owed on each card.
+- Card statements charged in another currency are still left out; they could join at the rates of the foreign account.
 - Several bank files of different accounts: they are separate when the file prints an account number; otherwise they are one.
 
 ## Maybe: ask in your own words

@@ -102,7 +102,7 @@ export function renderTop() {
   const lock = !S.guest && h('button', { type: 'button', class: 'btn', title: 'Close the dashboard until the password is given again', onclick: () => location.reload() }, 'Lock');
   if (!S.sheets.length) { status.replaceChildren(S.guest ? 'Nothing is being saved' : ''); actions.replaceChildren(...(S.stuck ? [h('button', { type: 'button', class: 'btn', onclick: clearFiles }, 'Clear')] : []), theme, lock || ''); return; }
   const ok = sum(S.sheets.map(x => x.result.check.ok)), total = sum(S.sheets.map(x => x.result.check.total)), skipped = sum(S.sheets.map(x => x.result.skipped.length));
-  const bits = [count(S.raw.length, 'transaction')];
+  const bits = [count(S.raw.length + S.foreignRows.length, 'transaction')];
   if (S.tx.length) bits.push(`${day(S.start)} to ${day(S.end)}`);
   if (total) bits.push(ok === total ? 'running balance checks out' : `running balance breaks in ${count(total - ok, 'place')}`);
   if (skipped) bits.push(`${count(skipped, 'row')} skipped`);

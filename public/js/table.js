@@ -13,7 +13,7 @@ const HEADERS = {
   charged: ['סכום חיוב', 'סכום לחיוב', 'סכום החיוב', 'סכום חיוב בשח', 'billing amount', 'charged amount', 'amount charged', 'montant debite', 'importe cargado', 'abrechnungsbetrag'],
   amount: ['סכום', 'סכום עסקה', 'סכום העסקה', 'סכום הפעולה', 'סכום בשח', 'amount', 'transaction amount', 'value', 'sum', 'betrag', 'umsatz', 'montant', 'importe', 'importo', 'valor', 'monto', 'quantia', 'montante', 'сумма', 'сумма операции', 'المبلغ', 'مبلغ', 'kwota', 'tutar', 'bedrag', 'belopp', 'belob', 'belop', 'summa', 'castka', 'suma', 'ποσο', '金額', '利用金額', '金额', '交易金额', '거래금액', '금액', 'राशि', 'จำนวนเงิน', 'so tien', 'jumlah'],
   description: ['תיאור', 'תיאור הפעולה', 'תיאור פעולה', 'סוג פעולה', 'הפעולה', 'פעולה', 'שם בית עסק', 'שם בית העסק', 'בית עסק', 'description', 'merchant', 'merchant name', 'payee', 'name', 'transaction', 'transaction description', 'narrative', 'particulars', 'beschreibung', 'verwendungszweck', 'buchungstext', 'auftraggeber empfanger', 'beguenstigter zahlungspflichtiger', 'libelle', 'descripcion', 'concepto', 'movimiento', 'descrizione', 'causale', 'descricao', 'historico', 'описание', 'назначение платежа', 'наименование', 'الوصف', 'البيان', 'opis', 'opis operacji', 'tytul', 'aciklama', 'omschrijving', 'naam omschrijving', 'beskrivelse', 'text', 'transaktion', 'popis', 'descriere', 'περιγραφη', '摘要', '内容', '利用店名', 'お取り扱い内容', '交易摘要', '交易对方', '商户名称', '적요', '내용', '거래내용', 'विवरण', 'รายการ', 'noi dung', 'keterangan'],
-  details: ['מידע נוסף', 'פירוט', 'פרטים', 'פירוט נוסף', 'תיאור מורחב', 'עבור', 'additional info', 'additional information', 'details', 'extended description', 'detail', 'informations complementaires', 'detalle', 'detalles', 'dettagli', 'observaciones', 'detalhes', 'детали', 'подробности', 'تفاصيل', 'szczegoly', 'mededelingen', 'detaylar', '備考', '备注', '附言', '비고', '메모'],
+  details: ['מידע נוסף', 'פירוט', 'פרטים', 'פירוט נוסף', 'תיאור מורחב', 'תאור מורחב', 'עבור', 'additional info', 'additional information', 'details', 'extended description', 'detail', 'informations complementaires', 'detalle', 'detalles', 'dettagli', 'observaciones', 'detalhes', 'детали', 'подробности', 'تفاصيل', 'szczegoly', 'mededelingen', 'detaylar', '備考', '备注', '附言', '비고', '메모'],
   memo: ['הערה', 'הערות', 'note', 'notes', 'memo', 'comment', 'comments', 'notiz', 'remarque', 'nota', 'notas', 'note', 'комментарий', 'ملاحظات', 'uwagi', 'not', 'opmerking'],
   bankCategory: ['ענף', 'קטגוריה', 'category', 'kategorie', 'categorie', 'categoria', 'категория', 'فئة', 'kategoria', 'kategori', 'カテゴリ', '分类', '카테고리'],
   type: ['סוג עסקה', 'סוג העסקה', 'type', 'transaction type', 'typ', 'umsatzart', 'tipo', 'тип', 'mutatiesoort', '交易类型', '거래구분'],
@@ -138,6 +138,19 @@ export function findCurrency(cells) {
   return [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
 
+/** The currency a bank file names in words above its table: "מטבע: דולר ארה"ב", "Currency: Euro". */
+const NAMES = [['CAD', /דולר קנדי|canadian dollar/], ['AUD', /דולר אוסטרלי|australian dollar/], ['USD', /דולר|us dollar|^usd$/], ['EUR', /אירו|יורו|^euro?$/], ['GBP', /ליש?ט|לירה שטרלינג|לירות? שטרלינג|pound|^gbp$/], ['CHF', /פרנק שוויצרי|פרנק שויצרי|swiss franc|^chf$/], ['JPY', /ינ יפני|^yen$|^jpy$/], ['ILS', /שקל|^שח$|^ils$|^nis$/]];
+export function namedCurrency(rows) {
+  for (const row of rows) for (const [i, cell] of row.entries()) {
+    const label = norm(cell);
+    if (label !== 'מטבע' && label !== 'מטבע החשבונ' && label !== 'currency') continue;
+    const value = norm(row.slice(i + 1).find(c => clean(c) !== '') ?? '');
+    const hit = NAMES.find(([, re]) => re.test(value));
+    if (hit) return hit[0];
+  }
+  return null;
+}
+
 /* ---------- layout ---------- */
 
 const complete = c => 'date' in c && ('debit' in c || 'credit' in c || 'amount' in c || 'charged' in c);
@@ -237,6 +250,11 @@ export function statementInfo(rows) {
 /** The account number printed above the table, if any: two files of different accounts are never the same file. */
 export function accountOf(rows) {
   for (const cell of rows.flat()) { const m = ACCOUNT_NO.exec(clean(cell)); if (m) return m[1].replace(/[^\dA-Z]/gi, '').toUpperCase(); }
+  // "חשבון:" as a heading of its own, with the number in the line below.
+  for (const [r, row] of rows.entries()) for (const [i, cell] of row.entries()) {
+    const m = /^(?:חשבונ|מספר חשבונ|account)$/.test(norm(cell)) && /\d[\d\s/-]{4,24}\d/.exec(clean(rows[r + 1]?.[i]));
+    if (m) return m[0].replace(/\D/g, '');
+  }
   return null;
 }
 
@@ -265,7 +283,7 @@ export function extract(sheet, layout, file) {
   const hasBalance = has('balance'), positiveDebits = col('debit').some(v => parseAmount(v, mark) > 0);
   // The price in the shop's currency says nothing about the currency of the statement.
   const around = rows.slice(0, tables[0].at + 1).flat(), priced = moneyRoles.filter(r => r !== 'amount' || !has('charged'));
-  const currency = findCurrency([...around, ...priced.flatMap(r => col(r).slice(0, 50)), ...(has('charged') ? tables.flatMap(q => rows[q.at - 1] || []) : rows.slice(0, 40).flat())]);
+  const currency = namedCurrency(rows.slice(0, tables[0].at + 1)) ?? findCurrency([...around, ...priced.flatMap(r => col(r).slice(0, 50)), ...(has('charged') ? tables.flatMap(q => rows[q.at - 1] || []) : rows.slice(0, 40).flat())]);
 
   const out = [], skipped = [], totals = [];
   let lastDate = null, read = 0, known = {};
@@ -273,6 +291,8 @@ export function extract(sheet, layout, file) {
     const num = (row, role) => (role in cols ? parseAmount(row[cols[role]], mark) : null);
     const str = (row, role) => (role in cols ? clean(row[cols[role]]) : '');
     const before = rows.slice(read, Math.max(0, at)), mine = [];
+    // A bank file may list the account's deposits in a table of their own, under their own title and balance.
+    const deposits = hasBalance && /פי?קדונות|^deposits$/.test(norm(before.findLast(r => r.some(c => clean(c) !== ''))?.join(' ') ?? ''));
     const info = { ...known, ...statementInfo(before) };
     const pending = NOT_YET.test([sheet.name, ...before.slice(-6).flat()].join(' '));
     let total = null;
@@ -305,6 +325,7 @@ export function extract(sheet, layout, file) {
       x.charge = own ? { from: own, to: own } : info.charge;
       x.card = /(\d{4})\D*$/.exec(str(row, 'card'))?.[1] ?? info.card; x.cardText = info.cardText;
       if (pending) x.pending = true;
+      if (deposits) x.place = 'deposit';
       mine.push(x);
     });
     // Some banks write the charge date under the table.
@@ -317,7 +338,7 @@ export function extract(sheet, layout, file) {
   const signs = applySigns(out, { ...layout, cols: has('charged') ? { charged: 0 } : layout.cols }, hasBalance);
   const kind = layout.kind || (hasBalance ? 'bank' : has('charged') || has('card') || rows.slice(0, 60).flat().some(c => typeof c === 'string' && /^שם בית ה?עסק$|^merchant/i.test(clean(c))) ? 'card'
     : has('debit') && has('credit') ? 'bank' : around.some(c => typeof c === 'string' && ABOUT_CARDS.test(c)) ? 'card' : 'unknown');
-  return { tx: out, skipped, totals, kind, check: reconcile(out), signs, hasBalance, currency, account: accountOf(rows.slice(0, Math.max(0, tables[0].at))) };
+  return { tx: out, skipped, totals, kind, check: checkEach(out), signs, hasBalance, currency, account: accountOf(rows.slice(0, Math.max(0, tables[0].at))) };
 }
 
 /**
@@ -366,6 +387,12 @@ export function reconcile(tx) {
   return { ok: Math.max(newestFirst, oldestFirst), total: Math.max(0, rows.length - 1), newestFirst: newestFirst >= oldestFirst };
 }
 
+/** Each table has a balance of its own. */
+function checkEach(tx) {
+  const parts = [tx.filter(x => x.place !== 'deposit'), tx.filter(x => x.place === 'deposit')].map(reconcile);
+  return { ok: parts[0].ok + parts[1].ok, total: parts[0].total + parts[1].total, newestFirst: parts[0].newestFirst };
+}
+
 /** Same export uploaded twice, or overlapping periods: keep each real transaction once. */
 export function mergeFiles(lists) {
   const seen = new Map(), out = [];
@@ -373,7 +400,7 @@ export function mergeFiles(lists) {
   for (const list of lists) {
     const here = new Map();
     for (const x of list) {
-      const key = [x.bought ?? x.t, x.amount, x.ref, norm(x.desc), x.balance ?? '', ...(x.isCard ? [x.card ?? '', x.charge?.from ?? '', x.part ?? '', norm(x.details)] : [])].join('|');
+      const key = [x.bought ?? x.t, x.amount, x.ref, norm(x.desc), x.balance ?? '', x.currency ?? '', x.place ?? '', ...(x.isCard ? [x.card ?? '', x.charge?.from ?? '', x.part ?? '', norm(x.details)] : [])].join('|');
       const n = (here.get(key) || 0) + 1;
       here.set(key, n);
       if (n <= (seen.get(key) || 0)) duplicates++;

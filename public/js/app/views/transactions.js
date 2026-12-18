@@ -13,7 +13,7 @@ export function txTable(rows, sort) {
     h('tbody', {}, rows.map(x => h('tr', { class: `row ${unsure(x) ? 'unsure' : ''}` }, h('td', { class: 'num', style: { 'text-align': 'left' } }, day(x.t)),
       h('td', { class: 'grow' }, payeeLink(x.payee), h('div', { class: 'sub' }, bdi([x.desc === x.payee.name ? '' : x.desc, x.details, x.memo].filter(Boolean).join(' · '), 'full'))),
       h('td', {}, categorySelect(x, x.out ? 'out' : 'in', (cat, only) => changeFrom(x, cat, only), reach(x))), h('td', {}, x.method === 'other' ? '' : METHODS[x.method].name),
-      h('td', { class: `num ${x.out ? '' : 'down'}` }, `${x.out ? '' : '+'}${money(x.abs, 2)}`))))));
+      h('td', { class: `num ${x.out ? '' : 'down'}` }, `${x.out ? '' : '+'}${money(x.abs, 2)}`, (x.fx || x.conversion) && h('div', { class: 'sub' }, money(Math.abs((x.fx || x.conversion).amount), 2, (x.fx || x.conversion).currency))))))));
 }
 
 export function transactions(v) {

@@ -7,14 +7,14 @@ export const noFilters = () => ({ period: '36', from: null, to: null, cats: null
 
 export const noRules = () => ({ payees: [], single: {}, words: [], links: {}, cats: {}, accounts: noAccounts() });
 /** Your choices about accounts: names, kinds, merges, payments moved, and balances you entered. */
-export const noAccounts = () => ({ names: {}, kinds: {}, merged: {}, moved: {}, balances: {} });
+export const noAccounts = () => ({ names: {}, kinds: {}, merged: {}, moved: {}, balances: {}, rates: {} });
 export const noDraft = () => ({ text: '', min: '', max: '', method: '', cat: '' });
 
 // Everything lives in this object. S.rules, your own category choices, is saved by the container (store.js);
 // S.sheets, the uploaded files, is kept in this browser until "Clear" (files.js).
 export const S = {
   sheets: [], raw: [], tx: [], payees: new Map(), recurring: [], rules: noRules(), kept: true, stuck: false, open: false, guest: false, unsaved: false, saving: true, loaded: false,
-  currency: null, duplicates: 0, statements: [], bills: [], accounts: [], banks: [], cardNames: new Map(), start: 0, end: 0, f: noFilters(), tab: 'overview', tables: new Set(), hidden: new Set(), slots: {},
+  currency: null, duplicates: 0, statements: [], bills: [], accounts: [], banks: [], foreignRows: [], foreign: [], rates: {}, cardNames: new Map(), start: 0, end: 0, f: noFilters(), tab: 'overview', tables: new Set(), hidden: new Set(), slots: {},
   scale: 'month', yearMode: 'cumulative', yearTable: 'avg', x: { split: 'category', scale: 'month', as: 'stack' }, repeats: new Set(),
   flow: { show: 'both', scale: 'month', start: 1, split: 'none', versus: 'before', only: 'all', at: null },
   answers: new Map(), reading: null, modelFailed: false,
@@ -24,9 +24,9 @@ export const S = {
 /* ---------- formatting ---------- */
 
 const formats = new Map();
-export function money(v, digits = 0) {
-  const key = `${S.currency}|${digits}`;
-  if (!formats.has(key)) formats.set(key, new Intl.NumberFormat('en', { ...(S.currency ? { style: 'currency', currency: S.currency, currencyDisplay: 'narrowSymbol' } : {}), minimumFractionDigits: digits, maximumFractionDigits: digits }));
+export function money(v, digits = 0, currency = S.currency) {
+  const key = `${currency}|${digits}`;
+  if (!formats.has(key)) formats.set(key, new Intl.NumberFormat('en', { ...(currency ? { style: 'currency', currency, currencyDisplay: 'narrowSymbol' } : {}), minimumFractionDigits: digits, maximumFractionDigits: digits }));
   return formats.get(key).format(Math.abs(v) < 0.005 ? 0 : v);
 }
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });

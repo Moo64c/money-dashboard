@@ -18,17 +18,40 @@ function cardName(x) {
   return x.card ? `${name} ${x.card}` : clean(x.file.replace(/\.\w+$/, ''));
 }
 
+const currencyOf = s => s.layout.currency ?? s.result.currency ?? null;
+/** The currency everything is added up in: shekels when a bank file has them, or else the one with the most rows. A bank file that does not say is the main account. */
+export function homeCurrency(sheets) {
+  const banks = sheets.filter(s => s.result.kind === 'bank' && s.result.tx.length), rows = new Map();
+  for (const s of banks) rows.set(currencyOf(s), (rows.get(currencyOf(s)) || 0) + s.result.tx.length);
+  if (rows.has('ILS') || rows.has(null)) return rows.has('ILS') ? 'ILS' : null;
+  return [...rows].sort((a, b) => b[1] - a[1])[0]?.[0] ?? sheets.map(currencyOf).find(Boolean) ?? null;
+}
+/** Marks each bank file that is in another currency than the main one, when there is a main one. */
+function markAbroad(sheets) {
+  const home = homeCurrency(sheets), known = sheets.some(s => s.result.kind === 'bank' && s.result.tx.length && currencyOf(s) === home);
+  for (const s of sheets) {
+    const own = currencyOf(s);
+    s.abroad = s.result.kind === 'bank' && s.result.tx.length && own && own !== home && known ? own : null;
+  }
+}
+/** Bank files in another currency, as rows of accounts of their own (foreign.js). */
+export function foreignBanks(sheets) {
+  markAbroad(sheets);
+  return sheets.map(s => (s.abroad ? s.result.tx.map(x => ({ ...x, currency: s.abroad, no: s.result.account ?? '', newestFirst: s.result.check.newestFirst })) : []));
+}
+
 /** sheets: [{file, result, layout}]. Marks card rows and returns every sheet's rows, ready to merge. */
 export function prepare(sheets) {
+  markAbroad(sheets);
   const filled = sheets.filter(s => s.result.tx.length), bank = filled.some(s => s.result.kind === 'bank');
-  const home = filled.find(s => s.result.kind === 'bank' && (s.layout.currency ?? s.result.currency)), currency = home && (home.layout.currency ?? home.result.currency);
+  const currency = bank ? homeCurrency(sheets) : null;
   return sheets.map(s => {
     s.isCard = s.result.kind === 'card' || (s.result.kind === 'unknown' && bank);
     const own = s.layout.currency ?? s.result.currency;
     // Adding dollars to shekels would make every total wrong, so another currency stays out and is reported.
     s.foreign = s.isCard && currency && own && own !== currency && ('charged' in s.layout.cols || s.layout.currency) ? own : null;
-    if (s.foreign) return [];
-    const rows = s.result.tx.map(x => ({ ...x }));
+    if (s.foreign || s.abroad) return [];
+    const rows = s.result.tx.filter(x => x.place !== 'deposit').map(x => ({ ...x })); // the deposits table repeats the account's own rows
     if (!s.isCard) return rows;
     for (const x of rows) { x.isCard = true; x.account = x.card || s.file; x.cardName = cardName(x); }
     placeInstallments(rows);
@@ -77,9 +100,9 @@ export function linkCards(tx, links = {}) {
     const sumOf = total(rows), c = rows[0].charge, last = rows.reduce((m, x) => Math.max(m, x.bought ?? x.t), 0);
     return { key: [rows[0].account, c?.from ?? last, sumOf.toFixed(2)].join('|'), account: rows[0].account, name: rows[0].cardName, file: rows[0].file, rows, total: sumOf, charge: c, last, when: c?.to ?? last, net: networkOf(rows[0].cardText || rows[0].file), bills: [] };
   }).sort((a, b) => a.when - b.when);
-  if (!statements.length) return { tx, statements, bills: tx.filter(x => x.cat === 'cards' && x.out && !x.isCard) };
+  if (!statements.length) return { tx, statements, bills: tx.filter(x => x.cat === 'cards' && x.out && !x.isCard && !x.fx) };
 
-  const bank = tx.filter(x => !x.isCard), from = Math.min(...bank.map(x => x.t)), to = Math.max(...bank.map(x => x.t));
+  const bank = tx.filter(x => !x.isCard && !x.fx), from = Math.min(...bank.map(x => x.t)), to = Math.max(...bank.map(x => x.t));
   const isBill = x => x.out && x.cat === 'cards';
   const bills = bank.filter(isBill), textOf = new Map(), taken = new Set(), learned = new Map();
   const text = b => textOf.get(b) ?? textOf.set(b, `${b.desc} ${b.details} ${b.memo} ${b.ref}`).get(b);

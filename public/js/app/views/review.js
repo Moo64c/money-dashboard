@@ -9,10 +9,11 @@ import { setFilter } from '../filter.js';
 import { openFlow, renderView } from '../frame.js';
 import { S, count, money } from '../state.js';
 import { card } from '../ui.js';
+import { abroadOn } from './accounts.js';
 
 export const reviewMonths = () => fullMonths(S.start, S.end);
 /** Bank and savings at the end of a day, for accounts whose value is known. */
-const haveOn = t => sum(S.banks.map(b => balanceOn(b.rows, t) ?? 0)) + sum(S.accounts.map(a => (valueOn(a, t) ?? 0) * (KINDS[a.kind].owed ? -1 : 1)));
+const haveOn = t => sum(S.banks.map(b => balanceOn(b.rows, t) ?? 0)) + sum(S.accounts.map(a => (valueOn(a, t) ?? 0) * (KINDS[a.kind].owed ? -1 : 1))) + S.foreign.reduce((n, a) => n + (abroadOn(t, [a]) ?? 0), 0);
 const cents = n => money(n, Math.abs(n) < 1000 ? 2 : 0);
 
 export function reviewView() {

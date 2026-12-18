@@ -1,6 +1,7 @@
 // The Accounts tab: what you have now and where it sits, how it moved, and your corrections.
 import { KINDS, balanceOn, periodOf, valueOn, whole } from '../../accounts.js';
 import { DAY, buckets, day, markPartial, sum } from '../../analyze.js';
+import { heldOn, rateOn } from '../../foreign.js';
 import { legend, plot } from '../../charts.js';
 import { bdi, h, toast } from '../../dom.js';
 import { txKey } from '../../enrich.js';
@@ -16,29 +17,37 @@ import { card, slot } from '../ui.js';
 const KIND_SLOT = { bank: 3, treasury: 6, deposit: 1, savings: 4, securities: 2, pension: 5, own: 7, other: 0, loan: 8 };
 const bankName = b => (S.banks.length > 1 || b.no ? `Bank account${b.no ? ` ${b.no}` : ''}` : 'Bank account');
 
+/** What accounts in other currencies hold on a day, in the main currency. Null when one has no exchange rate. */
+export const abroadOn = (t, list = S.foreign) => list.reduce((n, a) => { const r = rateOn(S.rates[a.currency], t); return n === null || (r === null && Math.abs(a.on(t)) > 0.005) ? null : n + a.on(t) * (r ?? 0); }, 0);
+const fxName = a => `${a.currency} account${S.foreign.filter(b => b.currency === a.currency).length > 1 ? ` ${a.no}` : ''}`;
+
 /** Everything you have now, and what is owed: the bank's balance, each account's value, cards still to be charged. */
 export function picture() {
-  const end = S.banks.reduce((m, b) => Math.max(m, b.balance?.t ?? 0), 0) || S.end;
+  const end = Math.max(S.banks.reduce((m, b) => Math.max(m, b.balance?.t ?? 0), 0), ...S.foreign.map(a => a.end)) || S.end;
+  // Money in the account is cash, its deposits are savings.
+  const abroad = S.foreign.map(a => { const rate = rateOn(S.rates[a.currency], end), cash = heldOn(a.current, end), deposits = a.depositOn(end); return { a, name: fxName(a), rate, cash, deposits, cashHome: rate === null ? null : cash * rate, depositsHome: rate === null ? null : deposits * rate }; });
   const banks = S.banks.filter(b => b.balance).map(b => ({ id: b.id, name: bankName(b), kind: 'bank', value: b.balance.balance, t: b.balance.t, sure: true }));
   const places = S.accounts.map(a => ({ a, id: a.id, name: a.name, kind: a.kind, value: valueOn(a, end), sure: a.balances.length > 0, least: !a.balances.length && KINDS[a.kind].grows && !a.opened }));
   const cards = sum(S.statements.filter(q => q.state === 'upcoming').map(q => q.total));
   const has = places.filter(p => !KINDS[p.kind].owed && p.value !== null), owes = places.filter(p => KINDS[p.kind].owed && p.value !== null);
-  const cash = sum(banks.map(b => b.value)), saved = sum(has.map(p => p.value)), owed = sum(owes.map(p => p.value)) + cards;
-  return { end, banks, places, cards, cash, saved, owed, total: cash + saved - owed, unknown: places.filter(p => p.value === null) };
+  const cash = sum(banks.map(b => b.value)) + sum(abroad.map(q => q.cashHome ?? 0)), saved = sum(has.map(p => p.value)) + sum(abroad.map(q => q.depositsHome ?? 0)), owed = sum(owes.map(p => p.value)) + cards;
+  return { end, banks, abroad, places, cards, cash, saved, owed, total: cash + saved - owed, unknown: places.filter(p => p.value === null) };
 }
 
 export function accountsView(v) {
   const p = picture();
-  if (!p.banks.length && !S.accounts.length) return [h('section', { class: 'card' }, h('p', {}, 'No bank balance or transfers to savings, investments, other accounts or loans were found.'))];
+  if (!p.banks.length && !S.accounts.length && !S.foreign.length) return [h('section', { class: 'card' }, h('p', {}, 'No bank balance or transfers to savings, investments, other accounts or loans were found.'))];
   const kpi = (label, value, sub, cls) => h('div', { class: `kpi ${cls || ''}` }, h('div', { class: 'muted' }, label), h('div', { class: 'v' }, value), h('div', { class: 'd' }, sub));
+  const rated = p.abroad.filter(q => q.rate !== null);
   const guesses = p.places.filter(q => q.value !== null && !q.sure).length;
   return [
     h('div', { class: 'kpis' },
       kpi('You have now', money(p.total), `on ${day(p.end)}${guesses ? `, ${count(guesses, 'account')} estimated` : ''}`, 'hero'),
-      kpi('In the bank', money(p.cash), p.banks.length > 1 ? `${p.banks.length} accounts` : p.banks[0] ? `balance on ${day(p.banks[0].t)}` : 'no running balance in the files'),
-      kpi('Savings & investments', money(p.saved), `${count(p.places.filter(q => !KINDS[q.kind].owed && q.value !== null).length, 'account')}`),
+      kpi('In the bank', money(p.cash), p.banks.length + rated.length > 1 ? `${p.banks.length + rated.length} accounts` : p.banks[0] ? `balance on ${day(p.banks[0].t)}` : 'no running balance in the files'),
+      kpi('Savings & investments', money(p.saved), `${count(p.places.filter(q => !KINDS[q.kind].owed && q.value !== null).length + rated.filter(q => q.a.deposits.length).length, 'account')}`),
       kpi('Owed', money(p.owed), [p.cards && `${money(p.cards)} on cards, not charged yet`, p.places.some(q => KINDS[q.kind].owed && q.value !== null) && 'and loans'].filter(Boolean).join(' ') || 'nothing known'),
-      kpi('Gained in this period', money(sum(S.accounts.map(a => periodOf(a, v.from, v.to).gain))), 'interest and investment gains, counted as income')),
+      kpi('Gained in this period', money(sum(S.accounts.map(a => periodOf(a, v.from, v.to).gain)) + sum(S.tx.filter(x => x.fx && x.cat === 'returns' && x.t >= v.from && x.t <= v.to).map(x => x.amount))), 'interest and investment gains, counted as income')),
+    ...p.abroad.filter(q => q.rate === null).map(q => h('div', { class: 'notice alert' }, `The ${q.name} is not in the totals: no conversion between your accounts was found to take an exchange rate from.`, h('button', { type: 'button', class: 'link', onclick: () => { S.open = `fx|${q.a.id}`; renderView(); document.querySelector('.fxrate input[type=number]')?.focus(); } }, 'Enter a rate'))),
     p.unknown.length > 0 && notice('accounts-unknown', {}, `Not counted in the total, because nothing says what is in ${p.unknown.length === 1 ? 'it' : 'them'}: ${p.unknown.map(q => q.name).join(', ')}. Click one and enter its balance on any date; the rest is built from the transfers.`),
     where(p, v),
     h('div', { class: 'two' }, returns(v), agree(v)),
@@ -46,17 +55,50 @@ export function accountsView(v) {
   ];
 }
 
+/** An account in another currency: one line for the account, one for its deposits, in its own money and in yours. */
+function abroadRows(q, v, end) {
+  const { a } = q, cur = a.currency, m = (n, d = 0) => money(n, d, cur), open = S.open === `fx|${a.id}`, inside = x => x.t >= v.from && x.t <= v.to;
+  const put = -sum(a.current.filter(x => inside(x) && x.amount < 0 && !a.outside.includes(x) && !a.interest.includes(x)).map(x => x.amount)), back = sum(a.current.filter(x => inside(x) && x.amount > 0 && !a.outside.includes(x) && !a.interest.includes(x)).map(x => x.amount)), gain = sum(a.interest.filter(inside).map(x => x.amount));
+  const now = (own, home) => h('td', { class: 'num' }, home === null ? h('span', { class: 'muted' }, 'needs a rate') : money(home), h('div', { class: 'muted' }, m(own)));
+  const toggle = name => h('button', { type: 'button', class: 'link nm', 'aria-expanded': String(open), onclick: () => { S.open = open ? null : `fx|${a.id}`; renderView(); } }, bdi(name));
+  const blank = () => h('td', { class: 'num' }, '–');
+  return [
+    h('tr', { class: 'row' }, h('td', { class: 'grow' }, toggle(q.name)), h('td', { class: 'when' }, 'Bank account'), h('td', {}), h('td', {}), h('td', {}), now(q.cash, q.cashHome), h('td', { class: 'muted' }, `running balance, ${day(a.end)}${q.rate === null ? '' : `, at ${q.rate.toFixed(3)}`}`)),
+    (a.deposits.length > 0 || put > 0) && h('tr', { class: 'row' }, h('td', { class: 'grow' }, toggle(`${q.name}, deposits`)), h('td', { class: 'when' }, KINDS.deposit.name), put ? h('td', { class: 'num' }, m(put)) : blank(), back ? h('td', { class: 'num' }, m(back)) : blank(), h('td', { class: 'num down' }, gain ? m(gain) : ''),
+      now(q.deposits, q.depositsHome), h('td', { class: 'muted' }, a.exact ? 'by the bank’s own list' : 'what went in and has not come back')),
+    open && h('tr', { class: 'inner' }, h('td', { colspan: '7' }, abroadEditor(q, end)))];
+}
+function abroadEditor({ a }, end) {
+  const cur = a.currency, rates = S.rates[cur] ?? [], mine = rates.filter(r => r.mine), found = rates.filter(r => !r.mine), home = S.currency || 'ILS';
+  const date = h('input', { type: 'date', class: 'field', value: iso(end), 'aria-label': 'Rate date' }), value = h('input', { type: 'number', class: 'field amt', step: 'any', min: '0', placeholder: `${home} for 1 ${cur}`, 'aria-label': `${home} for 1 ${cur}` });
+  const paired = new Map(S.tx.filter(x => x.fx).map(x => [`${x.t}|${x.fx.amount}|${x.desc}`, x]));
+  const rows = [...a.current.map(x => ({ x, where: 'Account' })), ...a.deposits.map(x => ({ x, where: 'Deposits' }))].sort((p, q) => q.x.t - p.x.t).slice(0, 200);
+  const counts = x => { const y = (a.outside.includes(x) || a.interest.includes(x)) && paired.get(`${x.t}|${x.amount}|${x.desc}`); return y ? `${CATEGORIES[y.cat].name}, ${money(y.amount)}` : a.outside.includes(x) || a.interest.includes(x) ? 'needs a rate' : 'inside the account'; };
+  return h('div', { class: 'acct' },
+    h('form', { class: 'inline fxrate', onsubmit: e => {
+      e.preventDefault();
+      const t = Date.parse(date.value), n = +value.value;
+      if (!(t >= Date.UTC(1970, 0, 1)) || !(n > 0) || !Number.isFinite(n)) { toast('Give a date and a rate above zero.'); return; }
+      changeAccounts(c => { c.rates ??= {}; c.rates[cur] = [...(c.rates[cur] || []).filter(r => r.t !== t), { t, value: n }]; }, `1 ${cur} was ${n} ${home} on ${day(t)}.`);
+    } }, h('span', { class: 'muted' }, `1 ${cur} on`), date, h('span', { class: 'muted' }, 'was'), value, h('span', { class: 'muted' }, home), h('button', { class: 'btn' }, 'Set rate'),
+      mine.map(r => h('span', { class: 'chip' }, `${r.rate} on ${day(r.t)}`, h('button', { type: 'button', class: 'link', title: 'Remove this rate', 'aria-label': `Remove the rate of ${day(r.t)}`, onclick: () => changeAccounts(c => { c.rates[cur] = (c.rates[cur] || []).filter(q => q.t !== r.t); }, 'Rate removed.') }, '×')))),
+    h('p', { class: 'muted' }, found.length ? `${count(found.length, 'rate')} taken from your own conversions: ${found.slice(-4).map(r => `${r.rate.toFixed(3)} on ${day(r.t)}`).join(', ')}. ` : 'No conversion between your accounts was found. ', 'Each day uses the nearest rate.'),
+    h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'Where'), h('th', {}, 'Bank description'), h('th', { class: 'num' }, 'Amount'), h('th', { class: 'num' }, 'Balance'), h('th', {}, 'Counted as'))),
+      h('tbody', {}, rows.map(({ x, where }) => h('tr', { class: 'row' }, h('td', { class: 'when' }, day(x.t)), h('td', {}, where), h('td', {}, bdi([x.desc, x.details].filter(Boolean).join(' · '))), h('td', { class: `num ${x.amount < 0 ? '' : 'down'}` }, `${x.amount < 0 ? '−' : '+'}${money(Math.abs(x.amount), 2, cur)}`), h('td', { class: 'num' }, x.balance === null ? '' : money(x.balance, 2, cur)), h('td', { class: 'muted' }, counts(x))))))));
+}
+
 const percent = n => `${(n * 100).toFixed(1)}%`;
 
 /** What the money in savings made a year, next to what the bank account held meanwhile. */
 function returns(v) {
-  const rows = S.accounts.filter(a => a.rate).sort((a, b) => b.rate.year - a.rate.year), worked = sum(rows.map(a => a.rate.money)), all = worked ? sum(rows.map(a => a.rate.earned)) / worked * 365 : null;
+  const abroad = S.foreign.filter(a => a.rate && rateOn(S.rates[a.currency], a.end) !== null).map(a => { const r = rateOn(S.rates[a.currency], a.end); return { name: `${fxName(a)}, deposits (in ${a.currency})`, rate: { year: a.rate.year, earned: a.rate.earned * r, money: a.rate.money * r } }; });
+  const rows = [...S.accounts.filter(a => a.rate), ...abroad].sort((a, b) => b.rate.year - a.rate.year), worked = sum(rows.map(a => a.rate.money)), all = worked ? sum(rows.map(a => a.rate.earned)) / worked * 365 : null;
   const quiet = S.accounts.filter(a => KINDS[a.kind].grows && !a.rate && a.rows.length);
   // The bank account, a day at a time over the period: its average, and the least it ever held.
   const from = Math.max(v.from, ...S.banks.map(b => b.rows[0]?.t ?? 0)), days = []; // from where every bank file has started
   for (let t = from; t <= v.to; t += DAY) days.push(sum(S.banks.map(b => balanceOn(b.rows, t) ?? 0)));
   const least = days.reduce((m, n) => Math.min(m, n), Infinity), mean = sum(days) / Math.max(1, days.length), has = S.banks.some(b => b.balance) && days.length > 27;
-  const placed = new Set(S.accounts.flatMap(a => a.rows)), paid = sum(S.tx.filter(x => x.cat === 'returns' && !x.out && !x.isCard && !x.gainOf && !placed.has(x) && x.t >= v.from && x.t <= v.to).map(x => x.abs));
+  const placed = new Set(S.accounts.flatMap(a => a.rows)), paid = sum(S.tx.filter(x => x.cat === 'returns' && !x.out && !x.isCard && !x.fx && !x.gainOf && !placed.has(x) && x.t >= v.from && x.t <= v.to).map(x => x.abs));
   return card('returns', 'What your savings made', 'A year, before inflation, over all your files. Only money whose gain is known: paid back with it, or between balances you entered', {
     chart: () => h('div', {},
       rows.length ? h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Account'), h('th', { class: 'num' }, 'Gained'), h('th', { class: 'num' }, 'A year'))), h('tbody', {}, rows.map(a => h('tr', { class: 'row' }, h('td', { class: 'grow' }, bdi(a.name)), h('td', { class: 'num' }, money(a.rate.earned)), h('td', { class: `num ${a.rate.year < 0 ? 'up' : 'down'}` }, percent(a.rate.year))))),
@@ -76,6 +118,7 @@ function agree(v) {
   return card('agree', good ? 'The totals agree' : 'The totals do not agree', `Income and spending as every tab counts them, against the bank’s own balance, ${day(r.from)} to ${day(r.to)}`, {
     chart: () => h('div', {}, h('table', { class: 'agree' }, h('tbody', {}, line('Income', r.income), line('Spending', -r.spent)), h('tbody', {}, h('tr', { class: 'total' }, h('td', {}, 'Should be left'), h('td', { class: 'num' }, `${r.kept < 0 ? '−' : ''}${money(Math.abs(r.kept))}`))),
       h('tbody', {}, line('More in the bank', r.bank, 'by its running balance'), line('Moved to savings, less what came back', r.aside, 'and loans and your other accounts'),
+        Math.abs(r.abroad) >= 1 && line(r.abroad > 0 ? 'Earned in accounts in other currencies' : 'Paid from accounts in other currencies', r.abroad, 'so it never reached this bank balance'),
         Math.abs(r.cards) >= 1 && line(r.cards > 0 ? 'Bought by card, not charged yet' : 'Card bills for earlier purchases', -r.cards, 'purchases and their bills fall in different months'),
         Math.abs(r.doubled) >= 1 && line('Card statements with no bill in the bank file', -r.doubled, 'probably counted twice: once here, once as the bill'),
         Math.abs(r.off) >= 1 && line('Not explained', -r.off, 'the bank’s balance moved without a row for it, or a row is there twice')), ),
@@ -100,7 +143,7 @@ function where(p, v) {
     open && h('tr', { class: 'inner' }, h('td', { colspan: '7' }, editor(a, q)))];
   });
   return card('where', 'Where it sits', `Built from the transfers in your files. Put in, came back and gained are for ${day(v.from)} to ${day(v.to)}; now is on ${day(p.end)}. Click an account to name it, merge it, set its balance or move a payment.`, {
-    chart: () => h('div', { class: 'scroll' }, h('table', { class: 'accounts' }, head, h('tbody', {}, p.banks.map(bankRow), rows),
+    chart: () => h('div', { class: 'scroll' }, h('table', { class: 'accounts' }, head, h('tbody', {}, p.banks.map(bankRow), p.abroad.map(q => abroadRows(q, v, p.end)), rows),
       h('tfoot', {}, p.cards > 0 && h('tr', {}, h('td', {}, 'Cards, not charged yet'), h('td', {}), h('td', {}), h('td', {}), h('td', {}), h('td', { class: 'num' }, `−${money(p.cards)}`), h('td', {})),
         h('tr', {}, h('td', {}, 'Total'), h('td', {}), h('td', {}), h('td', {}), h('td', {}), h('td', { class: 'num' }, money(p.total)), h('td', {}))))),
   });
@@ -141,6 +184,7 @@ function overTime(v) {
     { id: 'bank', name: 'Bank', color: slot(KIND_SLOT.bank), values: bs.map(b => sum(S.banks.map(q => balanceOn(q.rows, at(b)) ?? 0))) },
     ...kinds.map(k => ({ id: k, name: KINDS[k].name, color: slot(KIND_SLOT[k]), values: bs.map(b => sum(S.accounts.filter(a => a.kind === k).map(a => valueOn(a, at(b)) ?? 0))) })),
   ];
+  if (S.foreign.length) series.push({ id: 'fx', name: 'Other currencies', color: `color-mix(in srgb, ${slot(KIND_SLOT.bank)} 45%, var(--ink-2))`, values: bs.map(b => S.foreign.reduce((n, a) => n + (abroadOn(at(b), [a]) ?? 0), 0)) });
   const up = series.map(s => ({ ...s, values: s.values.map(n => Math.max(0, n)) }));
   const loans = { id: 'loan', name: 'Loans', color: slot(KIND_SLOT.loan), values: bs.map(b => sum(S.accounts.filter(a => KINDS[a.kind].owed).map(a => valueOn(a, at(b)) ?? 0))) };
   const overdraft = { id: 'over', name: 'Overdraft', color: 'var(--bad)', values: series[0].values.map(n => Math.max(0, -n)) };

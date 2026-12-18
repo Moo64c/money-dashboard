@@ -1,7 +1,8 @@
 // From files to categorized transactions: loading, saving, category choices, the language model.
 import { findAccounts } from '../accounts.js';
 import { day, findRecurring, groupBy } from '../analyze.js';
-import { linkCards, prepare, settle } from '../cards.js';
+import { ownMoves, foreignAccounts } from '../foreign.js';
+import { foreignBanks, homeCurrency, linkCards, prepare, settle } from '../cards.js';
 import { toast } from '../dom.js';
 import { enrich, textsToRead, txKey } from '../enrich.js';
 import * as files from '../files.js';
@@ -122,6 +123,7 @@ function readAccounts(a) {
   return {
     names: Object.fromEntries(Object.entries(only(a.names, str)).map(([k, v]) => [k, v.slice(0, 60)])),
     kinds: only(a.kinds, v => ACCOUNT_KINDS.includes(v)),
+    rates: Object.fromEntries(Object.entries(only(a.rates, Array.isArray)).filter(([k]) => /^[A-Z]{3}$/.test(k)).map(([k, list]) => [k, list.filter(r => Number.isFinite(r?.t) && r.value > 0 && Number.isFinite(r.value)).map(r => ({ t: r.t, value: r.value }))]).filter(([, l]) => l.length)),
     merged: only(a.merged, str),
     moved: only(a.moved, str),
     balances: Object.fromEntries(Object.entries(only(a.balances, Array.isArray)).map(([k, list]) => [k, list.filter(b => Number.isFinite(b?.t) && Number.isFinite(b?.value)).map(b => ({ t: b.t, value: b.value }))]).filter(([, l]) => l.length)),
@@ -143,7 +145,7 @@ export function mergeRules(mine, theirs) {
     payees.push(p);
   }
   const a = mine.accounts ?? noAccounts(), b = r.accounts ?? noAccounts(), both = k => ({ ...a[k], ...b[k] });
-  return { cats: { ...mine.cats, ...r.cats }, payees: payees.filter(p => p.name || p.out || p.in), single: { ...mine.single, ...r.single }, words: r.words.reduce(withRule, mine.words), links: { ...mine.links, ...r.links }, accounts: { names: both('names'), kinds: both('kinds'), merged: both('merged'), moved: both('moved'), balances: both('balances') } };
+  return { cats: { ...mine.cats, ...r.cats }, payees: payees.filter(p => p.name || p.out || p.in), single: { ...mine.single, ...r.single }, words: r.words.reduce(withRule, mine.words), links: { ...mine.links, ...r.links }, accounts: { names: both('names'), kinds: both('kinds'), merged: both('merged'), moved: both('moved'), balances: both('balances'), rates: both('rates') } };
 }
 export const ruleId = w => JSON.stringify([norm(w.text ?? ''), norm(w.like ?? ''), w.min ?? null, w.max ?? null, w.method ?? '', w.dir ?? (CATEGORIES[w.cat]?.group === 'income' ? 'in' : 'out')]);
 /** Adds a rule; one with the same conditions is replaced, keeping a name or category the new one does not set. */
@@ -183,9 +185,11 @@ export async function refreshSaved() { if (!S.unsaved && await loadSaved()) S.ra
 export const readSheet = x => { x.result = x.layout.usable ? extract(x.sheet, x.layout, x.file) : { tx: [], skipped: [], totals: [], check: { ok: 0, total: 0 } }; };
 
 export function combine() {
+  const abroad = mergeFiles(foreignBanks(S.sheets));
   const merged = mergeFiles(prepare(S.sheets)), settled = settle(merged.tx);
-  S.raw = settled; S.duplicates = merged.duplicates + merged.tx.length - settled.length;
-  S.currency = [...S.sheets].sort((a, b) => (a.result.kind === 'bank' ? 0 : 1) - (b.result.kind === 'bank' ? 0 : 1)).map(x => x.layout.currency ?? x.result.currency).find(Boolean) || null;
+  S.raw = settled; S.foreignRows = abroad.tx; S.duplicates = merged.duplicates + merged.tx.length - settled.length + abroad.duplicates;
+  // A main file that does not say its currency is in shekels when another account is in a foreign one.
+  S.currency = homeCurrency(S.sheets) ?? (abroad.tx.length ? 'ILS' : S.sheets.filter(x => !x.abroad).map(x => x.layout.currency ?? x.result.currency).find(Boolean)) ?? null;
   recompute();
 }
 
@@ -223,8 +227,9 @@ function askModel() {
  */
 function placeMoney(tx) {
   const order = new Map(S.sheets.map(s => [s.file, s.result?.check?.newestFirst ? -1 : 1])), accountOf = new Map(S.sheets.map(s => [s.file, s.result?.account || '']));
-  const bankRows = tx.filter(x => !x.isCard).sort((a, b) => a.t - b.t || (order.get(a.file) ?? 1) * (a.id - b.id));
-  const { accounts, gains, moves } = findAccounts(tx, { choices: S.rules.accounts ?? noAccounts(), keyOf: txKey, groupOf: id => CATEGORIES[id].group, start: bankRows[0]?.t ?? 0 });
+  const bankRows = tx.filter(x => !x.isCard && !x.fx).sort((a, b) => a.t - b.t || (order.get(a.file) ?? 1) * (a.id - b.id));
+  // An account in another currency has a balance of its own: nothing about it has to be worked out from transfers.
+  const { accounts, gains, moves } = findAccounts(tx.filter(x => !x.fx && !(x.conversion && x.cat === 'own')), { choices: S.rules.accounts ?? noAccounts(), keyOf: txKey, groupOf: id => CATEGORIES[id].group, start: bankRows[0]?.t ?? 0 });
   for (const x of moves) Object.assign(x, { cat: x.out ? 'savings' : 'drawn', conf: 'sure', why: x.out ? 'a treasury bill' : 'a treasury bill paid back' });
   const extra = [];
   for (const { x, gain, lot } of gains) {
@@ -240,7 +245,11 @@ function placeMoney(tx) {
 }
 
 export function recompute() {
-  const { tx: all, payees } = enrich(S.raw, S.rules, t => S.answers.get(t));
+  const other = foreignAccounts(S.foreignRows, S.raw.filter(x => !x.isCard), S.currency, S.rules.accounts?.rates);
+  S.foreign = other.accounts; S.rates = other.rates;
+  const raw = [...S.raw.map(x => (other.pairs.has(x) ? { ...x, conversion: { currency: other.pairs.get(x).currency, amount: other.pairs.get(x).amount } } : x)), ...other.joining];
+  const { tx: all, payees } = enrich(raw, S.rules, t => S.answers.get(t));
+  ownMoves(all, CATEGORIES);
   const { tx: linked, statements, bills } = linkCards(all, S.rules.links);
   S.statements = statements; S.bills = bills;
   const tx = placeMoney(linked);

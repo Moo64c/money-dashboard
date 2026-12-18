@@ -31,7 +31,7 @@ function bankOver(rows, from, to) {
 /**
  * tx: every row; banks: [{rows}] oldest first; accounts: from findAccounts; statements: card statements.
  * Returns null when no bank file has a running balance, else {from, to, income, spent, kept, bank, aside, cards,
- * doubled, off, gaps, stray}: kept = bank + aside - cards - doubled - off, to the cent.
+ * doubled, off, gaps, stray}: kept = bank + aside + abroad - cards - doubled - off, to the cent.
  */
 export function reconcile({ tx, banks, accounts, statements, from, to }) {
   const dated = banks.flatMap(b => b.rows).filter(x => Number.isFinite(x.balance));
@@ -40,10 +40,12 @@ export function reconcile({ tx, banks, accounts, statements, from, to }) {
   const now = tx.filter(x => x.t >= a && x.t <= b), total = f => sum(now.filter(f).map(x => x.abs));
   const over = banks.map(q => bankOver(q.rows, a, b)).filter(Boolean);
   if (!over.length) return null;
-  const income = total(isEarned), spent = total(isSpent), moves = x => CATEGORIES[x.cat].notSpending && !x.listed;
+  const income = total(isEarned), spent = total(isSpent), moves = x => CATEGORIES[x.cat].notSpending && !x.listed && !x.fx;
   const aside = total(x => x.out && moves(x)) - total(x => !x.out && moves(x)), bank = sum(over.map(q => q.close - q.open)), off = sum(over.map(q => q.off));
   const lost = new Set(statements.filter(s => s.state === 'missing').flatMap(s => s.rows)), doubled = -sum(now.filter(x => lost.has(x) && !moves(x)).map(x => x.amount));
-  const kept = income - spent, cards = bank - off + aside - kept - doubled;
-  const placed = new Set(accounts.flatMap(q => q.rows)), stray = now.filter(x => !x.isCard && !x.gainOf && moves(x) && !placed.has(x));
-  return { from: a, to: b, days: (b - a) / DAY + 1, income, spent, kept, bank, aside, cards, doubled, off, gaps: over.flatMap(q => q.gaps).sort((p, q) => Math.abs(q.amount) - Math.abs(p.amount)), stray };
+  // Earned in and paid from an account in another currency: part of the totals, but never in this bank account.
+  const abroad = sum(now.filter(x => x.fx && (isSpent(x) || isEarned(x))).map(x => x.amount));
+  const kept = income - spent, cards = bank - off + aside + abroad - kept - doubled;
+  const placed = new Set(accounts.flatMap(q => q.rows)), stray = now.filter(x => !x.isCard && !x.gainOf && !x.conversion && moves(x) && !placed.has(x));
+  return { from: a, to: b, days: (b - a) / DAY + 1, income, spent, kept, bank, aside, abroad, cards, doubled, off, gaps: over.flatMap(q => q.gaps).sort((p, q) => Math.abs(q.amount) - Math.abs(p.amount)), stray };
 }

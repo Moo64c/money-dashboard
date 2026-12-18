@@ -33,7 +33,7 @@ function savingsFlow(v) {
 export function overview(v) {
   const { spend, income, from, to, months } = v;
   const inc = S.dir === 'in', main = inc ? income : spend, spent = sum(spend.map(x => x.abs)), got = sum(income.map(x => x.abs)), whole = inc ? got : spent;
-  const have = S.banks.some(b => b.balance) || S.accounts.length ? picture() : null;
+  const have = S.banks.some(b => b.balance) || S.accounts.length || S.foreign.length ? picture() : null;
   const len = to - from + DAY, covered = from - len >= S.start - 5 * DAY;
   const before = covered ? v.all.filter(x => x.t >= from - len && x.t < from) : [];
   const was = sum(before.filter(spending).map(x => x.abs)), wasIn = sum(before.filter(earning).map(x => x.abs));
