@@ -2,16 +2,7 @@
 
 Open work, most wanted first. Each item says what is wanted and where to start in the code.
 
-## 1. Replacing a file with a newer one
-
-A month in progress gets downloaded again later, with more rows. Today the newer file is added next to the old one. Overlapping rows are counted once (`combine` in `public/js/app/data.js`, duplicates removed in `mergeFiles` in `public/js/table.js`), and only a byte-identical file is turned away as "already here" (`addFiles`).
-
-- Recognise a newer export of the same thing: same account or card, and a period that covers the old one.
-- Replace the old file, or ask, and say what changed (rows added, rows gone).
-- Rows that vanish matter: a pending card charge can disappear or change amount between downloads. Show these, don't drop them silently.
-- Files are kept encrypted (`public/js/files.js`), so replacing one means saving the list again, as **Check import** does.
-
-## 2. Marking the current month as not finished
+## 1. Marking the current month as not finished
 
 The latest month looks like a sudden drop in spending and income, and it pulls down averages and trends.
 
@@ -19,7 +10,7 @@ The latest month looks like a sudden drop in spending and income, and it pulls d
 - Cash flow already marks steps the data covers only partly and leaves them out of averages (`cashFlow` in `public/js/analyze.js`). Do the same everywhere, based on the date of the last row.
 - Optionally show "so far" next to "at this pace".
 
-## 3. Checks on GitHub
+## 2. Checks on GitHub
 
 Tests already run before every Pages publish (`.github/workflows/pages.yml`). Still missing:
 
@@ -27,7 +18,7 @@ Tests already run before every Pages publish (`.github/workflows/pages.yml`). St
 - A scan for private data, because the repository is public: spreadsheets, account-number shapes, and Hebrew names or amounts that are not in the invented test data. `.gitignore` can't spot a real name pasted into a test.
 - Fail on invisible or bidi characters in source files (the company commit scanner blocks these locally, but GitHub doesn't).
 
-## 4. Income
+## 3. Income
 
 Income is a switch on the same views as spending. It deserves its own view:
 
@@ -36,7 +27,7 @@ Income is a switch on the same views as spending. It deserves its own view:
 - Changes over time: raises, a stopped benefit, a new source.
 - Something clearer than a pie chart: one row per source with its usual day, usual amount and a small history.
 
-## 5. Other accounts
+## 4. Other accounts
 
 Money already moves between the bank account and savings, deposits, other accounts of yours, stocks and loans. Those categories are left out of spending and income (`notSpending` in `public/js/lexicon.js`, and the **Savings, in and out** card in `public/js/app/views/overview.js`). Build on that:
 

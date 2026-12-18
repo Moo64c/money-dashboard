@@ -37,7 +37,7 @@ Everything comes from Bank Leumi's website, downloaded by hand. There is no othe
 | One file covers | Any period you pick | One card, one month |
 | Columns | תאריך, תאריך ערך, תיאור, אסמכתה, חובה, זכות, יתרה בש"ח, הערה, מידע נוסף | תאריך העסקה, שם בית העסק, סכום העסקה, סוג העסקה, פרטים, סכום חיוב |
 
-Drop them all in at once. Overlapping periods and the same file twice are counted once. If a column is read wrongly, correct it in **Check import**.
+Drop them all in at once. Overlapping periods and the same file twice are counted once. A newer download of a file already here (the same account or card, a period that covers the old one) offers to replace it, and first lists what changed since: rows added, and rows that changed or are gone, such as a pending card charge. An older download is left out. If a column is read wrongly, correct it in **Check import**.
 
 The reader finds columns by their headers and also knows `.csv`, `.tsv` and the old binary `.xls`, with headers in other languages. That is a fallback tried on invented files only, not support for other banks.
 

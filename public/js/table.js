@@ -210,6 +210,7 @@ const CARD_NO = /(?:כרטיס|ויזה|מא?סטרק[א]?רד|ישראכרט|א
 const ABOUT_CARDS = /כרטיסי? ה?אשראי|לכרטיס|credit card|card statement|kreditkarte|carte de credit|tarjeta de credito/i;
 const NOT_YET = /טרם נקלט|טרם חויב|טרם אושר|pending|not yet (?:posted|charged)|vorgemerkt/i;
 const INSTALLMENT = /(?:תשלום|תשלומים|installments?|payment|rate)?\s*-?\s*(\d{1,3})\s*(?:מתוך|מ\s*-?|of|von|из)\s*-?\s*(\d{1,3})(?!\d)/iu;
+const ACCOUNT_NO = /(?<!\p{L})(?:מספר חשבון|מס['׳]?\s*חשבון|חשבון(?:\s+מס['׳]?)?|account(?:\s+(?:no\.?|number|#))?|kontonummer|konto|iban)\s*:?\s*([A-Z]{2}\d{2}[\dA-Z ]{10,30}|\d[\d\s/-]{3,24}\d)/iu;
 const TOTAL_ROW = /^(?:סהכ|סך הכל|סך חיוב|סך הכול|total for|total charge|total amount|grand total)/;
 const addMonths = (t, n) => { const d = new Date(t), last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n + 1, 0)).getUTCDate(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, Math.min(d.getUTCDate(), last)); };
 
@@ -231,6 +232,12 @@ export function statementInfo(rows) {
     if (m >= 1 && m <= 12) info.charge = { from: Date.UTC(+month[2], m - 1, 1), to: Date.UTC(+month[2], m, 0) };
   });
   return info;
+}
+
+/** The account number printed above the table, if any: two files of different accounts are never the same file. */
+export function accountOf(rows) {
+  for (const cell of rows.flat()) { const m = ACCOUNT_NO.exec(clean(cell)); if (m) return m[1].replace(/[^\dA-Z]/gi, '').toUpperCase(); }
+  return null;
 }
 
 /** One sheet may hold several tables (local, abroad, other card), each with its own columns. */
@@ -310,7 +317,7 @@ export function extract(sheet, layout, file) {
   const signs = applySigns(out, { ...layout, cols: has('charged') ? { charged: 0 } : layout.cols }, hasBalance);
   const kind = layout.kind || (hasBalance ? 'bank' : has('charged') || has('card') || rows.slice(0, 60).flat().some(c => typeof c === 'string' && /^שם בית ה?עסק$|^merchant/i.test(clean(c))) ? 'card'
     : has('debit') && has('credit') ? 'bank' : around.some(c => typeof c === 'string' && ABOUT_CARDS.test(c)) ? 'card' : 'unknown');
-  return { tx: out, skipped, totals, kind, check: reconcile(out), signs, hasBalance, currency };
+  return { tx: out, skipped, totals, kind, check: reconcile(out), signs, hasBalance, currency, account: accountOf(rows.slice(0, Math.max(0, tables[0].at))) };
 }
 
 /**

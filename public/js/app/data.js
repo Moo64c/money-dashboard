@@ -9,14 +9,16 @@ import { ReadError, readWorkbook } from '../readers.js';
 import * as store from '../store.js';
 import { detectLayout, extract, mergeFiles } from '../table.js';
 import { norm } from '../text.js';
+import { newerCopy, unchanged } from '../versions.js';
 import { render, renderTop } from './frame.js';
 import { openImport } from './import-check.js';
+import { askReplace, replacedText } from './replace.js';
 import { importRules } from './backup.js';
 import { HUSHED } from './notices.js';
 import { $, RULES_KIND, S, noRules } from './state.js';
 
 export async function addFiles(list) {
-  const problems = [];
+  const problems = [], offers = [];
   let added = 0, n = 0;
   for (const file of list) {
     if (list.length > 5) { $('status').textContent = `Reading file ${++n} of ${list.length}…`; await new Promise(r => setTimeout(r)); }
@@ -25,20 +27,35 @@ export async function addFiles(list) {
       const found = (await readWorkbook(file.name, await file.arrayBuffer())).map(sheet => ({ file: file.name, sheet, layout: detectLayout(sheet) }));
       const copy = x => S.sheets.some(y => !y.demo && y.file === x.file && y.sheet.name === x.sheet.name && y.sheet.rows.length === x.sheet.rows.length && JSON.stringify(y.sheet.rows) === JSON.stringify(x.sheet.rows));
       if (found.some(copy)) { problems.push(`${file.name} is already here.`); continue; }
-      const good = found.filter(x => x.layout.usable && extract(x.sheet, x.layout, x.file).tx.length);
-      if (good.length) S.sheets.push(...good);
-      else {
+      found.forEach(readSheet);
+      let fresh = found.filter(x => x.result.tx.length);
+      if (!fresh.length) {
         const biggest = found.sort((a, b) => b.sheet.rows.length - a.sheet.rows.length)[0];
         if (!biggest?.sheet.rows.length) throw new ReadError('No table was found in this file.');
-        S.sheets.push(biggest);
+        fresh = [biggest];
       }
+      // Downloaded again: the same rows, an older download, or a newer one that may replace what is here.
+      const mine = S.sheets.filter(o => !o.demo && o.result);
+      const newer = fresh.map(x => mine.find(o => newerCopy(x, o))).find(Boolean);
+      if (newer) { problems.push(`${file.name} is an older download of ${newer.file}, which is already here, so it was left out.`); continue; }
+      const olds = fresh.map(x => ({ next: x, olds: mine.map(old => ({ old, diff: newerCopy(old, x) })).filter(q => q.diff) }));
+      const same = olds.flatMap(o => o.olds).find(q => unchanged(q.diff));
+      if (same) { problems.push(`${file.name} has the same rows as ${same.old.file}, which is already here.`); continue; }
+      S.sheets.push(...fresh);
+      offers.push(...olds.filter(o => o.olds.length));
       added++;
     } catch (e) {
       problems.push(`${file.name}: ${e instanceof ReadError ? e.message : e instanceof SyntaxError ? 'This is not a categories file saved from this dashboard.' : 'Could not be read. The file may be damaged.'}`);
       if (!(e instanceof ReadError)) console.error(e);
     }
   }
-  if (problems.length) toast(problems.join(' '));
+  if (offers.length) {
+    const before = S.sheets.slice(), chosen = await askReplace(offers, problems);
+    if (chosen.size) {
+      S.sheets = S.sheets.filter(x => !chosen.has(x));
+      toast(replacedText(offers, chosen), 'Undo', () => { S.sheets = before; rebuild(); keepFiles(); });
+    }
+  } else if (problems.length) toast(problems.join(' '));
   if (added) { rebuild(); keepFiles(); }
 }
 
