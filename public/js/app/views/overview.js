@@ -76,7 +76,7 @@ export function overview(v) {
     }),
     h('div', { class: 'two' },
       card('cats', inc ? 'Where it comes from' : 'Where it goes', { group: 'Click to look inside', category: 'Click a category to see only that', payee: 'Payees in this category' }[level], {
-        tools: [up && h('button', { type: 'button', class: 'btn', onclick: () => { S.hidden.clear(); setFilter(up); } }, '← Back'), seg('Show as', [['bars', 'Bars'], ['pie', 'Pie']], S.catsAs, x => { S.catsAs = x; S.tables.delete('cats'); })],
+        tools: [up && h('button', { type: 'button', class: 'btn', onclick: () => { S.hidden.clear(); setFilter(up); } }, '← Back'), inc && h('button', { type: 'button', class: 'btn', title: 'Each source, when it usually comes, and what changed', onclick: () => go('income') }, 'Each source'), seg('Show as', [['bars', 'Bars'], ['pie', 'Pie']], S.catsAs, x => { S.catsAs = x; S.tables.delete('cats'); })],
         chart: () => (S.catsAs === 'pie' ? pie({ name: inc ? 'Where it comes from' : 'Where it goes', parts: level === 'payee' ? seriesFrom(main, 'payee', S.scale, bs) : series, fmt: money, onPick: goTo(level) })
           : h('div', { class: 'bars' }, cats.slice(0, 25).map(c => h('button', { type: 'button', class: 'bar', onclick: () => setFilter(c.go),
             onpointermove: e => showTip(e.clientX, e.clientY, c.name, [{ name: 'Total', value: money(c.total), color: c.color }, { name: 'Share', value: `${(c.total / whole * 100).toFixed(1)}%` }, { name: 'Per month', value: money(c.total / months) }, { name: 'Payments', value: c.n.toLocaleString('en') }]), onpointerleave: hideTip },

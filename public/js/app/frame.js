@@ -18,18 +18,20 @@ import { cardsView } from './views/cards.js';
 import { categorize } from './views/categorize.js';
 import { explore } from './views/explore.js';
 import { flowView } from './views/flow.js';
+import { incomeView } from './views/income.js';
 import { overview } from './views/overview.js';
 import { payees } from './views/payees.js';
 import { recurringView } from './views/recurring.js';
 import { transactions } from './views/transactions.js';
 import { years } from './views/years.js';
 
-const VIEWS = { overview: ['Overview', overview], flow: ['Cash flow', flowView], years: ['Compare years', years], explore: ['Explore', explore], payees: ['Payees', payees], recurring: ['Recurring', recurringView], cards: ['Cards', cardsView], tx: ['Transactions', transactions], sort: ['Categorize', categorize] };
+const VIEWS = { overview: ['Overview', overview], flow: ['Cash flow', flowView], income: ['Income', incomeView], years: ['Compare years', years], explore: ['Explore', explore], payees: ['Payees', payees], recurring: ['Recurring', recurringView], cards: ['Cards', cardsView], tx: ['Transactions', transactions], sort: ['Categorize', categorize] };
 
 export const nothing = () => [h('section', { class: 'card' }, h('p', {}, 'Nothing matches these filters. '), h('button', { type: 'button', class: 'btn more', onclick: () => resetFilters() }, 'Reset filters'))];
 const resetFilters = () => { S.f = noFilters(); S.scale = 'month'; S.zoomedFrom = null; render(); };
 export const openFlow = (at = null) => { if (S.flow.scale !== S.scale) S.flow.scale = S.scale; S.flow.start = 1; S.flow.at = at; go('flow'); };
-export const go = tab => { S.tab = tab; S.limit = 100; renderView(); scrollTo(0, 0); };
+// The Income tab is about income, so the switch goes there too.
+export const go = tab => { S.tab = tab; S.limit = 100; if (tab === 'income' && S.dir !== 'in') turn('in', false); else renderView(); scrollTo(0, 0); };
 
 function filterBar() {
   const f = S.f, ys = [];
@@ -71,7 +73,7 @@ function categoryBar() {
   // Cash flow shows both sides at once, so there is nothing to switch or pick.
   if (S.tab === 'flow') return f.payee || changed ? [h('div', { class: 'cats' }, f.payee && off(S.payees.get(f.payee)?.name ?? f.payee, { payee: null }), f.savings && off('Savings counted', { savings: false }), f.returned && off('Returned savings counted', { returned: false }), f.cards && off('Card bills counted', { cards: false }), h('button', { type: 'button', class: 'link', onclick: resetFilters }, 'Reset'))] : [];
   return [
-    h('div', { class: 'cats', role: 'group', 'aria-label': 'Category groups' }, side() === S.dir && !['cards', 'recurring'].includes(S.tab) && way,
+    h('div', { class: 'cats', role: 'group', 'aria-label': 'Category groups' }, side() === S.dir && !['cards', 'recurring', 'income'].includes(S.tab) && way,
       chip('all', !f.cats, 'All', sum([...rows.values()].flat().filter(x => (inc ? earned(x, null) : counted(x, null))).map(x => x.abs)), () => pick('all', [])),
       groups.map(([g, ids]) => {
         const has = ids.filter(id => on.has(id)).length, full = has === ids.length;

@@ -2,16 +2,7 @@
 
 Open work, most wanted first. Each item says what is wanted and where to start in the code.
 
-## 1. Income
-
-Income is a switch on the same views as spending. It deserves its own view:
-
-- By source: employer, benefits, refunds, transfers from people, interest.
-- When each source usually arrives (day of month), and whether it is late or missing this month. Repeating payments are already found (`findRecurring` in `public/js/analyze.js`) and can be reused.
-- Changes over time: raises, a stopped benefit, a new source.
-- Something clearer than a pie chart: one row per source with its usual day, usual amount and a small history.
-
-## 2. Other accounts
+## 1. Other accounts
 
 Money already moves between the bank account and savings, deposits, other accounts of yours, stocks and loans. Those categories are left out of spending and income (`notSpending` in `public/js/lexicon.js`, and the **Savings, in and out** card in `public/js/app/views/overview.js`). Build on that:
 

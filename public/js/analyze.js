@@ -132,7 +132,7 @@ const CHOSEN_EACH_TIME = new Set(['groceries', 'dining', 'shopping', 'transport'
 
 const spread = a => { const m = median(a); return m ? median(a.map(x => Math.abs(x - m))) / m : 0; };
 
-function cadence(rows, end) {
+export function cadence(rows, end) {
   const days = [...groupBy(rows, x => x.t)].map(([t, xs]) => ({ t, v: sum(xs.map(x => x.abs)) })).sort((a, b) => a.t - b.t);
   if (days.length < 2) return null;
   const gaps = days.slice(1).map((d, i) => (d.t - days[i].t) / DAY);

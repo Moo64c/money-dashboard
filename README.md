@@ -49,6 +49,8 @@ The reader finds columns by their headers and also knows `.csv`, `.tsv` and the 
 
 **Cash flow.** Income above the line, spending below it, and red where spending went beyond income. Divide it by week, month (starting on any day, such as payday), quarter, half year or year, and split either side. Click a step to see what changed against the one before, a year earlier or the average; the listed changes add up to the whole difference. Steps the data covers only partly are marked and left out of averages and counts.
 
+**Income.** One row per source (an employer, a benefit, a tenant, a shop that refunded), grouped by category, with how often it comes, the usual day and amount, the last payment and its last 12 months. The month the bank file ends in gets its own list: what came, what is still to come, and what is late. A source counts as late a few days after its usual day, and as stopped when a whole cycle passes without it. Below, what changed in the period: raises and cuts that held for at least two payments, new sources and stopped ones. Opening the tab switches the dashboard to income.
+
 **The month still running.** Wherever spending or income is shown over time (Overview, Cash flow, Compare years, Explore, the PDF), a step the data stops in the middle of is drawn lighter or dashed and called "so far". Hovering it also shows what it is likely to come to: what it has so far, plus what the six full steps before it had after the same day, so rent paid on the 1st is not counted twice.
 
 **Notices.** The notices on the Overview can be dismissed with ×. A line below them brings them back, and they return by themselves when your files change.

@@ -26,8 +26,8 @@ export const spending = x => counted(x, S.f.cats);
 /** Income leaves out money that was yours already: savings coming back, loans, transfers between your accounts. */
 export const earned = (x, cats) => !x.out && (S.f.returned || !CATEGORIES[x.cat].notSpending || lookingAt(cats));
 export const earning = x => earned(x, S.f.cats);
-/** The Cards and Recurring tabs are about spending whatever the switch says. */
-export const side = () => (['cards', 'recurring'].includes(S.tab) ? 'out' : S.dir);
+/** The Cards and Recurring tabs are about spending whatever the switch says, the Income tab about income. */
+export const side = () => (['cards', 'recurring'].includes(S.tab) ? 'out' : S.tab === 'income' ? 'in' : S.dir);
 /** Spending or income, for the whole dashboard. Categories differ between the two, so that filter starts over. */
 export function turn(dir, all = dir === 'out') { S.dir = dir; S.txAll = all; S.picked.clear(); S.hidden.clear(); setFilter({ cats: null }); }
 
