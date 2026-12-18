@@ -18,7 +18,7 @@ export const S = {
   scale: 'month', yearMode: 'cumulative', yearTable: 'avg', x: { split: 'category', scale: 'month', as: 'stack' }, repeats: new Set(),
   flow: { show: 'both', scale: 'month', start: 1, split: 'none', versus: 'before', only: 'all', at: null },
   answers: new Map(), reading: null, modelFailed: false,
-  sort: { payees: ['total', -1], tx: ['t', -1] }, limit: 100, open: null, dir: 'out', todo: 'none', picked: new Set(), several: false, catsAs: 'bars', cardsShow: 'all', txAll: true, zoomedFrom: null, draft: noDraft(), checksBy: 'similar',
+  sort: { payees: ['total', -1], tx: ['t', -1] }, limit: 100, open: null, dir: 'out', todo: 'none', picked: new Set(), several: false, catsAs: 'bars', cardsShow: 'all', txAll: true, zoomedFrom: null, reviewed: null, draft: noDraft(), checksBy: 'similar',
 };
 
 /* ---------- formatting ---------- */

@@ -102,6 +102,10 @@ export function findAccounts(tx, { choices = {}, keyOf = () => null, groupOf, st
  */
 function replay(a, start, gains, closes, moves) {
   const grows = KINDS[a.kind].grows, owed = KINDS[a.kind].owed;
+  // For the yearly return: money times the days it was in, for money whose gain is known. Money taken out with no
+  // gain shown waits in `held`: it counts only if a gain turns up later, since until then nothing says what it made.
+  let worked = 0, earned = 0, held = 0;
+  const time = (l, t, n = l.left) => n * Math.max(0, t - (l.since ?? l.t)) / DAY;
   let lots = [], known = null, gain = 0, unexplained = 0, put = 0, back = 0;
   const marks = a.balances.map(b => ({ t: b.t, balance: b.value }));
   // Opened inside the files: nothing was there before, so whatever comes back beyond the lots is a gain.
@@ -109,6 +113,9 @@ function replay(a, start, gains, closes, moves) {
   a.history = [];
   const events = [...a.rows.map(x => ({ t: x.t, x })), ...marks].sort((p, q) => p.t - q.t || (p.balance !== undefined ? 1 : -1));
   for (const e of events) {
+    if (e.balance !== undefined && lots.length && !owed && grows && (known || opened)) { // grown (or shrunk) without paying out
+      earned += e.balance - lots.reduce((s, l) => s + l.left, 0); worked += held + lots.reduce((s, l) => s + time(l, e.t), 0); held = 0;
+    }
     if (e.balance !== undefined) { known = { t: e.t, value: e.balance }; lots = owed ? [] : [{ left: e.balance, t: e.t }]; continue; }
     const x = e.x, into = owed ? !x.out : x.out; // a loan: money you received is what you owe
     if (known) known.value += (into ? 1 : -1) * x.abs;
@@ -119,21 +126,24 @@ function replay(a, start, gains, closes, moves) {
     const bills = (closes.get(x) || []).map(b => lots.find(l => l.x === b)).filter(Boolean);
     if (bills.length) { // a bill at its end: the purchases it pays back, and the rest is the gain
       const cost = bills.reduce((s, l) => s + l.left, 0), g = x.abs - cost;
+      worked += bills.reduce((s, l) => s + time(l, x.t), 0); earned += g;
       lots = lots.filter(l => !bills.includes(l));
       if (g > 0.005) { gain += g; gains.push({ x, gain: Math.round(g * 100) / 100, from: a, lot: { left: cost, t: bills[0].t, more: bills.length - 1 } }); }
       continue;
     }
-    if (x.cat === 'returns' && !moves.has(x)) { gain += x.abs; continue; } // interest or a dividend, paid out on its own
+    if (x.cat === 'returns' && !moves.has(x)) { gain += x.abs; if (lots.length) { earned += x.abs; for (const l of lots) { worked += time(l, x.t); l.since = x.t; } } continue; } // interest or a dividend, paid out on its own
     const pair = lots.filter(l => l.left <= x.abs + 0.005 && x.abs <= l.left * 1.25).sort((p, q) => (x.abs - p.left) - (x.abs - q.left))[0];
     let g = 0;
-    if (pair) { g = x.abs - pair.left; lots.splice(lots.indexOf(pair), 1); }
-    else { const rest = take(lots, x.abs); if (rest > 0.005) { if (opened || known) g = rest; else unexplained += rest; } }
+    if (pair) { g = x.abs - pair.left; if (g > 0.005) { worked += time(pair, x.t); earned += g; } lots.splice(lots.indexOf(pair), 1); }
+    else { const rest = take(lots, x.abs, (l, n) => { held += time(l, x.t, n); }); if (rest > 0.005) { if (opened || known) { g = rest; worked += held; earned += g; held = 0; } else unexplained += rest; } }
     if (g > 0.005) { gain += g; gains.push({ x, gain: Math.round(g * 100) / 100, from: a, lot: pair }); }
   }
   const open = lots.reduce((s, l) => s + l.left, 0);
+  // A year's return, simple interest. Less than a month of one payment, or next to nothing, says too little.
+  a.rate = Math.abs(earned) > 0.5 && worked > 0 && Math.max(a.rows.at(-1).t, known?.t ?? 0) - a.rows[0].t >= 28 * DAY ? { year: earned / worked * 365, earned, money: worked } : null;
   Object.assign(a, { put, back, gain, unexplained, open, opened, known, value: known ? known.value : opened ? open : null });
 }
-const take = (lots, amount) => { let left = amount; while (left > 0.005 && lots.length) { const l = lots[0], n = Math.min(l.left, left); l.left -= n; left -= n; if (l.left <= 0.005) lots.shift(); } return left; };
+const take = (lots, amount, each = () => {}) => { let left = amount; while (left > 0.005 && lots.length) { const l = lots[0], n = Math.min(l.left, left); each(l, n); l.left -= n; left -= n; if (l.left <= 0.005) lots.shift(); } return left; };
 
 /** A row's whole amount, as the bank moved it: a gain split off into a row of its own is added back. */
 export const whole = x => x.abs + (x.gained || 0);

@@ -6,6 +6,7 @@ import { bdi, h, toast } from '../../dom.js';
 import { txKey } from '../../enrich.js';
 import { CATEGORIES } from '../../lexicon.js';
 import { norm } from '../../text.js';
+import { reconcile } from '../../reconcile.js';
 import { changeAccounts } from '../choices.js';
 import { renderView } from '../frame.js';
 import { notice } from '../notices.js';
@@ -40,8 +41,48 @@ export function accountsView(v) {
       kpi('Gained in this period', money(sum(S.accounts.map(a => periodOf(a, v.from, v.to).gain))), 'interest and investment gains, counted as income')),
     p.unknown.length > 0 && notice('accounts-unknown', {}, `Not counted in the total, because nothing says what is in ${p.unknown.length === 1 ? 'it' : 'them'}: ${p.unknown.map(q => q.name).join(', ')}. Click one and enter its balance on any date; the rest is built from the transfers.`),
     where(p, v),
+    h('div', { class: 'two' }, returns(v), agree(v)),
     overTime(v),
   ];
+}
+
+const percent = n => `${(n * 100).toFixed(1)}%`;
+
+/** What the money in savings made a year, next to what the bank account held meanwhile. */
+function returns(v) {
+  const rows = S.accounts.filter(a => a.rate).sort((a, b) => b.rate.year - a.rate.year), worked = sum(rows.map(a => a.rate.money)), all = worked ? sum(rows.map(a => a.rate.earned)) / worked * 365 : null;
+  const quiet = S.accounts.filter(a => KINDS[a.kind].grows && !a.rate && a.rows.length);
+  // The bank account, a day at a time over the period: its average, and the least it ever held.
+  const from = Math.max(v.from, ...S.banks.map(b => b.rows[0]?.t ?? 0)), days = []; // from where every bank file has started
+  for (let t = from; t <= v.to; t += DAY) days.push(sum(S.banks.map(b => balanceOn(b.rows, t) ?? 0)));
+  const least = days.reduce((m, n) => Math.min(m, n), Infinity), mean = sum(days) / Math.max(1, days.length), has = S.banks.some(b => b.balance) && days.length > 27;
+  const placed = new Set(S.accounts.flatMap(a => a.rows)), paid = sum(S.tx.filter(x => x.cat === 'returns' && !x.out && !x.isCard && !x.gainOf && !placed.has(x) && x.t >= v.from && x.t <= v.to).map(x => x.abs));
+  return card('returns', 'What your savings made', 'A year, before inflation, over all your files. Only money whose gain is known: paid back with it, or between balances you entered', {
+    chart: () => h('div', {},
+      rows.length ? h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Account'), h('th', { class: 'num' }, 'Gained'), h('th', { class: 'num' }, 'A year'))), h('tbody', {}, rows.map(a => h('tr', { class: 'row' }, h('td', { class: 'grow' }, bdi(a.name)), h('td', { class: 'num' }, money(a.rate.earned)), h('td', { class: `num ${a.rate.year < 0 ? 'up' : 'down'}` }, percent(a.rate.year))))),
+        rows.length > 1 && h('tfoot', {}, h('tr', {}, h('td', {}, 'Together'), h('td', { class: 'num' }, money(sum(rows.map(a => a.rate.earned)))), h('td', { class: 'num' }, percent(all)))))
+        : h('p', { class: 'muted' }, 'No account has shown a gain yet.'),
+      quiet.length > 0 && h('p', { class: 'muted after' }, `Not known for ${quiet.map(a => a.name).join(', ')}: enter its balance on two dates, and the growth between them shows here.`),
+      has && h('p', { class: 'after' }, `Meanwhile the bank account held ${money(mean)} on average and never less than ${money(least)}${paid > 0.5 ? `, and paid ${money(paid)} in interest` : ''} from ${day(from)} to ${day(v.to)}.`, all > 0 && least > 1000 ? ` At the ${percent(all)} above, ${money(least)} would have made about ${money(least * all)} a year.` : '')),
+  });
+}
+
+/** Income and spending, as every other tab counts them, against the bank's own balance. Filters do not change it. */
+function agree(v) {
+  const r = reconcile({ tx: S.tx, banks: S.banks, accounts: S.accounts, statements: S.statements, from: v.from, to: v.to });
+  if (!r) return null;
+  const line = (name, n, why) => h('tr', { class: 'row' }, h('td', { class: 'grow' }, name, why && h('div', { class: 'muted' }, why)), h('td', { class: 'num' }, `${n < 0 ? '−' : ''}${money(Math.abs(n))}`));
+  const good = Math.abs(r.off) < 1 && Math.abs(r.doubled) < 1 && !r.stray.length, stray = sum(r.stray.map(x => x.amount));
+  return card('agree', good ? 'The totals agree' : 'The totals do not agree', `Income and spending as every tab counts them, against the bank’s own balance, ${day(r.from)} to ${day(r.to)}`, {
+    chart: () => h('div', {}, h('table', { class: 'agree' }, h('tbody', {}, line('Income', r.income), line('Spending', -r.spent)), h('tbody', {}, h('tr', { class: 'total' }, h('td', {}, 'Should be left'), h('td', { class: 'num' }, `${r.kept < 0 ? '−' : ''}${money(Math.abs(r.kept))}`))),
+      h('tbody', {}, line('More in the bank', r.bank, 'by its running balance'), line('Moved to savings, less what came back', r.aside, 'and loans and your other accounts'),
+        Math.abs(r.cards) >= 1 && line(r.cards > 0 ? 'Bought by card, not charged yet' : 'Card bills for earlier purchases', -r.cards, 'purchases and their bills fall in different months'),
+        Math.abs(r.doubled) >= 1 && line('Card statements with no bill in the bank file', -r.doubled, 'probably counted twice: once here, once as the bill'),
+        Math.abs(r.off) >= 1 && line('Not explained', -r.off, 'the bank’s balance moved without a row for it, or a row is there twice')), ),
+      good ? h('p', { class: 'after muted' }, 'Everything is accounted for.') : h('p', { class: 'after' },
+        r.gaps.length > 0 && Math.abs(r.off) >= 1 && `The balance jumps ${r.gaps.slice(0, 3).map(g => `by ${money(g.amount, 2)} on ${day(g.t)}`).join(', ')}${r.gaps.length > 3 ? `, and ${r.gaps.length - 3} more times` : ''}. Payments from just before are probably missing, or one is there twice. `,
+        r.stray.length > 0 && `${count(r.stray.length, 'payment')} worth ${money(Math.abs(stray))} moved your own money but is in no account.`)),
+  });
 }
 
 /** One row per place, with what moved in the period and its value now. Click a row to correct it. */

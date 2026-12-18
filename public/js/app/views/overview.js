@@ -12,6 +12,7 @@ import { card, goTo, groupColor, groupIds, matrixTable, seg, seriesFrom, showMor
 import { flowChart, flowOf } from './flow.js';
 import { txTable } from './transactions.js';
 import { picture } from './accounts.js';
+import { reviewMonths } from './review.js';
 
 function delta(now, before, upIsBad = true) {
   if (!before) return 'No earlier period to compare';
@@ -57,6 +58,7 @@ export function overview(v) {
   const back = v.now.filter(x => !x.out && CATEGORIES[x.cat].notSpending && !earning(x));
   const blank = v.now.filter(x => x.conf === 'none'), adrift = S.statements.filter(q => q.state === 'missing');
   const off = S.statements.filter(q => q.state === 'near' && q.bills.some(b => b.t >= from && b.t <= to)), over = sum(off.map(q => Math.max(0, q.diff))), under = sum(off.map(q => Math.max(0, -q.diff)));
+  const last = reviewMonths().at(-1);
   return [
     h('div', { class: 'kpis' },
       kpi(inc ? (lookingAt() ? 'Came in, not income' : 'Income') : 'Spent', money(whole), `${day(from)} to ${day(to)}`, 'hero'),
@@ -64,6 +66,7 @@ export function overview(v) {
       ...(f.cats && !(inc ? spent : got) ? [] : [inc ? kpi('Spent', money(spent), delta(spent, was)) : kpi('Income', money(got), delta(got, wasIn, false)),
       have && kpi('You have now', money(have.total), h('button', { type: 'button', class: 'link', onclick: () => go('accounts') }, `bank and savings, on ${day(have.end)}`))]),
       !inc && kpi('Recurring now', money(sum(live.map(r => r.perMonth))), h('button', { type: 'button', class: 'link', onclick: () => go('recurring') }, `a month, ${count(live.length, 'payment')}`))),
+    last && !f.cats && !f.payee && notice(`review-${last}`, {}, `${SCALES.month.label(last)} is complete: what was different, and what deserves a look.`, h('button', { type: 'button', class: 'link', onclick: () => { S.reviewed = last; go('review'); } }, 'Read the review')),
     blank.length > 0 && notice('blank', {}, `${count(blank.length, 'payment')} worth ${money(sum(blank.map(x => x.abs)))} ${blank.length === 1 ? 'has' : 'have'} no category yet.`, h('button', { type: 'button', class: 'link', onclick: () => { const d = blank.some(x => x.out === !inc) ? S.dir : inc ? 'out' : 'in'; if (d !== S.dir) turn(d); S.todo = 'none'; go('sort'); } }, 'Categorize them')),
     inc && back.length > 0 && notice('back', {}, `Not counted as income: ${money(sum(back.map(x => x.abs)))} that was already yours or is borrowed, such as savings coming back.`, h('button', { type: 'button', class: 'link', onclick: () => setFilter({ returned: true }) }, 'Count it')),
     !inc && saved.length > 0 && notice('saved', {}, `Not counted as spending: ${money(sum(saved.map(x => x.abs)))} moved to savings or your own accounts.`, h('button', { type: 'button', class: 'link', onclick: () => setFilter({ savings: true }) }, 'Count it')),

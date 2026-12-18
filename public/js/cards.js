@@ -118,6 +118,7 @@ export function linkCards(tx, links = {}) {
     if (b.cat !== 'cards') { b.cat = 'cards'; b.group = CATEGORIES.cards.group; b.conf = 'sure'; b.why = 'same amount as your card statement'; }
     b.listed = true;
     if (rest > 1) {
+      b.moved ??= b.amount; // what the bank moved: the key your choices are saved under (txKey)
       b.abs = explained; b.amount = -explained;
       const left = { ...b, id: b.id + 0.5, abs: rest, amount: -rest, listed: false, rest: true, why: 'the part of this bill your statement does not list' };
       extra.push(left); b.payee.tx.push(left);
