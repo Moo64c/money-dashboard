@@ -1,8 +1,9 @@
 // From files to categorized transactions: loading, saving, category choices, the language model.
-import { findRecurring } from '../analyze.js';
+import { findAccounts } from '../accounts.js';
+import { day, findRecurring, groupBy } from '../analyze.js';
 import { linkCards, prepare, settle } from '../cards.js';
 import { toast } from '../dom.js';
-import { enrich, textsToRead } from '../enrich.js';
+import { enrich, textsToRead, txKey } from '../enrich.js';
 import * as files from '../files.js';
 import { CATEGORIES, GROUPS, METHODS, useOwnCategories } from '../lexicon.js';
 import { ReadError, readWorkbook } from '../readers.js';
@@ -15,7 +16,7 @@ import { openImport } from './import-check.js';
 import { askReplace, replacedText } from './replace.js';
 import { importRules } from './backup.js';
 import { HUSHED } from './notices.js';
-import { $, RULES_KIND, S, noRules } from './state.js';
+import { $, RULES_KIND, S, money, noAccounts, noRules } from './state.js';
 
 export async function addFiles(list) {
   const problems = [], offers = [];
@@ -111,6 +112,19 @@ export function readRules(j) {
     words: (Array.isArray(j.words) ? j.words : []).map(w => ({ ...pick({ text: w?.text, like: w?.like, name: w?.name }, str), ...pick({ min: w?.min, max: w?.max }, Number.isFinite), ...(METHODS[w?.method] ? { method: w.method } : {}), ...(['in', 'out'].includes(w?.dir) ? { dir: w.dir } : {}), ...(known(w?.cat) ? { cat: w.cat } : {}) })).filter(w => (w.cat || w.name) && (w.text || w.like || w.min !== undefined || w.max !== undefined)),
     single: pick(plain(j.single), known),
     links: pick(plain(j.links), str),
+    accounts: readAccounts(plain(j.accounts)),
+  };
+}
+const ACCOUNT_KINDS = ['deposit', 'savings', 'securities', 'pension', 'own', 'loan', 'other'];
+function readAccounts(a) {
+  const plain = o => (o && typeof o === 'object' && !Array.isArray(o) ? o : {}), str = v => typeof v === 'string' && v !== '';
+  const only = (o, test) => Object.fromEntries(Object.entries(plain(o)).filter(([k, v]) => str(k) && test(v)));
+  return {
+    names: Object.fromEntries(Object.entries(only(a.names, str)).map(([k, v]) => [k, v.slice(0, 60)])),
+    kinds: only(a.kinds, v => ACCOUNT_KINDS.includes(v)),
+    merged: only(a.merged, str),
+    moved: only(a.moved, str),
+    balances: Object.fromEntries(Object.entries(only(a.balances, Array.isArray)).map(([k, list]) => [k, list.filter(b => Number.isFinite(b?.t) && Number.isFinite(b?.value)).map(b => ({ t: b.t, value: b.value }))]).filter(([, l]) => l.length)),
   };
 }
 /** Choices from a file added to mine. Where both say something about the same payee, rule or payment, the file wins. */
@@ -128,7 +142,8 @@ export function mergeRules(mine, theirs) {
     for (const old of payees) if (old.keys.some(k => keys.has(k))) for (const f of ['name', 'out', 'in']) if (p[f]) delete old[f];
     payees.push(p);
   }
-  return { cats: { ...mine.cats, ...r.cats }, payees: payees.filter(p => p.name || p.out || p.in), single: { ...mine.single, ...r.single }, words: r.words.reduce(withRule, mine.words), links: { ...mine.links, ...r.links } };
+  const a = mine.accounts ?? noAccounts(), b = r.accounts ?? noAccounts(), both = k => ({ ...a[k], ...b[k] });
+  return { cats: { ...mine.cats, ...r.cats }, payees: payees.filter(p => p.name || p.out || p.in), single: { ...mine.single, ...r.single }, words: r.words.reduce(withRule, mine.words), links: { ...mine.links, ...r.links }, accounts: { names: both('names'), kinds: both('kinds'), merged: both('merged'), moved: both('moved'), balances: both('balances') } };
 }
 export const ruleId = w => JSON.stringify([norm(w.text ?? ''), norm(w.like ?? ''), w.min ?? null, w.max ?? null, w.method ?? '', w.dir ?? (CATEGORIES[w.cat]?.group === 'income' ? 'in' : 'out')]);
 /** Adds a rule; one with the same conditions is replaced, keeping a name or category the new one does not set. */
@@ -202,10 +217,31 @@ function askModel() {
   renderTop();
 }
 
+/**
+ * Accounts other than the bank's, built from the transfers (accounts.js), and each bank file's own account with its
+ * running balance. A gain on savings becomes a row of its own, Interest & investment gains, so it counts as income.
+ */
+function placeMoney(tx) {
+  const order = new Map(S.sheets.map(s => [s.file, s.result?.check?.newestFirst ? -1 : 1])), accountOf = new Map(S.sheets.map(s => [s.file, s.result?.account || '']));
+  const bankRows = tx.filter(x => !x.isCard).sort((a, b) => a.t - b.t || (order.get(a.file) ?? 1) * (a.id - b.id));
+  const { accounts, gains } = findAccounts(tx, { choices: S.rules.accounts ?? noAccounts(), keyOf: txKey, groupOf: id => CATEGORIES[id].group, start: bankRows[0]?.t ?? 0 });
+  const extra = [];
+  for (const { x, gain, lot } of gains) {
+    const why = lot ? `${money(gain, 2)} more than the ${money(lot.left, 2)} put in on ${day(lot.t)}` : 'more came back than went in';
+    if (gain >= x.abs - 0.005) { Object.assign(x, { cat: 'returns', conf: 'sure', why }); continue; }
+    extra.push({ ...x, id: x.id + 0.25, amount: gain, abs: gain, cat: 'returns', conf: 'sure', why, gainOf: x });
+    Object.assign(x, { amount: x.amount - gain, abs: x.abs - gain, gained: gain });
+  }
+  S.accounts = accounts;
+  S.banks = [...groupBy(bankRows, x => accountOf.get(x.file) || '')].map(([no, rows]) => ({ id: `bank:${no}`, no, rows, balance: [...rows].reverse().find(x => Number.isFinite(x.balance)) ?? null }));
+  return [...tx, ...extra];
+}
+
 export function recompute() {
   const { tx: all, payees } = enrich(S.raw, S.rules, t => S.answers.get(t));
-  const { tx, statements, bills } = linkCards(all, S.rules.links);
+  const { tx: linked, statements, bills } = linkCards(all, S.rules.links);
   S.statements = statements; S.bills = bills;
+  const tx = placeMoney(linked);
   S.cardNames = new Map(statements.map(s => [s.account, s.name]));
   S.tx = tx.sort((a, b) => b.t - a.t || a.id - b.id);
   S.payees = payees;

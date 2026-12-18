@@ -46,7 +46,7 @@ export const CATEGORIES = {
   // Income has one group, so its categories carry the colours themselves.
   salary: { name: 'Salary', group: 'income', slot: 3 },
   benefits: { name: 'Benefits & pension', group: 'income', slot: 1 },
-  returns: { name: 'Interest & dividends', group: 'income', slot: 4 },
+  returns: { name: 'Interest & investment gains', group: 'income', slot: 4 },
   refunds: { name: 'Refunds', group: 'income', slot: 2 },
   received: { name: 'Transfers received', group: 'income', slot: 7 },
   drawn: { name: 'Back from savings', group: 'income', slot: 8, notSpending: true },

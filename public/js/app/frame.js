@@ -19,13 +19,14 @@ import { categorize } from './views/categorize.js';
 import { explore } from './views/explore.js';
 import { flowView } from './views/flow.js';
 import { incomeView } from './views/income.js';
+import { accountsView } from './views/accounts.js';
 import { overview } from './views/overview.js';
 import { payees } from './views/payees.js';
 import { recurringView } from './views/recurring.js';
 import { transactions } from './views/transactions.js';
 import { years } from './views/years.js';
 
-const VIEWS = { overview: ['Overview', overview], flow: ['Cash flow', flowView], income: ['Income', incomeView], years: ['Compare years', years], explore: ['Explore', explore], payees: ['Payees', payees], recurring: ['Recurring', recurringView], cards: ['Cards', cardsView], tx: ['Transactions', transactions], sort: ['Categorize', categorize] };
+const VIEWS = { overview: ['Overview', overview], flow: ['Cash flow', flowView], income: ['Income', incomeView], accounts: ['Accounts', accountsView], years: ['Compare years', years], explore: ['Explore', explore], payees: ['Payees', payees], recurring: ['Recurring', recurringView], cards: ['Cards', cardsView], tx: ['Transactions', transactions], sort: ['Categorize', categorize] };
 
 export const nothing = () => [h('section', { class: 'card' }, h('p', {}, 'Nothing matches these filters. '), h('button', { type: 'button', class: 'btn more', onclick: () => resetFilters() }, 'Reset filters'))];
 const resetFilters = () => { S.f = noFilters(); S.scale = 'month'; S.zoomedFrom = null; render(); };
@@ -71,7 +72,7 @@ function categoryBar() {
   const changed = f.period !== '36' || f.cats || f.payee || f.q || f.min !== '' || f.max !== '' || f.savings || f.returned || f.cards;
   const both = S.tab === 'tx', way = h('div', { class: 'seg way', role: 'group', 'aria-label': 'Spending or income' }, [...(both ? [['both', 'Both']] : []), ['out', 'Spending'], ['in', 'Income']].map(([v, name]) => h('button', { type: 'button', 'aria-pressed': String(v === (both && S.txAll ? 'both' : S.dir)), onclick: () => { v === 'both' ? turn('out', true) : turn(v, false); document.querySelector('.way [aria-pressed="true"]')?.focus({ preventScroll: true }); } }, name)));
   // Cash flow shows both sides at once, so there is nothing to switch or pick.
-  if (S.tab === 'flow') return f.payee || changed ? [h('div', { class: 'cats' }, f.payee && off(S.payees.get(f.payee)?.name ?? f.payee, { payee: null }), f.savings && off('Savings counted', { savings: false }), f.returned && off('Returned savings counted', { returned: false }), f.cards && off('Card bills counted', { cards: false }), h('button', { type: 'button', class: 'link', onclick: resetFilters }, 'Reset'))] : [];
+  if (S.tab === 'flow' || S.tab === 'accounts') return f.payee || changed ? [h('div', { class: 'cats' }, f.payee && off(S.payees.get(f.payee)?.name ?? f.payee, { payee: null }), f.savings && off('Savings counted', { savings: false }), f.returned && off('Returned savings counted', { returned: false }), f.cards && off('Card bills counted', { cards: false }), h('button', { type: 'button', class: 'link', onclick: resetFilters }, 'Reset'))] : [];
   return [
     h('div', { class: 'cats', role: 'group', 'aria-label': 'Category groups' }, side() === S.dir && !['cards', 'recurring', 'income'].includes(S.tab) && way,
       chip('all', !f.cats, 'All', sum([...rows.values()].flat().filter(x => (inc ? earned(x, null) : counted(x, null))).map(x => x.abs)), () => pick('all', [])),
@@ -152,5 +153,5 @@ export function renderView() {
   const wrong = S.statements.filter(q => ['near', 'missing'].includes(q.state)).length;
   $('tab-cards').textContent = wrong ? `Cards (${wrong})` : 'Cards';
   $('catbar').replaceChildren(...categoryBar());
-  $('view').replaceChildren(...(v.now.length || S.tab === 'flow' ? VIEWS[S.tab][1](v) : nothing()).flat().filter(Boolean));
+  $('view').replaceChildren(...(v.now.length || ['flow', 'accounts'].includes(S.tab) ? VIEWS[S.tab][1](v) : nothing()).flat().filter(Boolean));
 }

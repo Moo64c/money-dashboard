@@ -162,7 +162,7 @@ function classify(x) {
   const named = hits.filter(h => h.brand);
   const brand = named.find(h => h.cat !== 'cards' && h.field !== 'purpose') || named.find(h => h.cat !== 'cards') || named[0];
   const name = (party ? nameFrom(party.name) || party.name : nameFrom(x.desc) || nameFrom(x.details) || nameFrom(x.memo));
-  if (brand && !(party && brand.field === 'purpose')) x.rawName = brand.brand;
+  if (brand && !(party && brand.field === 'purpose')) { x.rawName = brand.brand; x.brand = brand.brand; }
   else x.rawName = name;
   x.isPerson = Boolean(party) && !hits.some(h => h.field === 'name');
   if (x.method === 'fee' && !party && !brand) x.rawName = clean(x.desc).slice(0, 50);

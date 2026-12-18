@@ -40,7 +40,7 @@ test('recurring payments, price rises and stopped ones', () => {
 });
 
 test('income is labelled by what it is', () => {
-  assert.deepEqual(new Set(tx.filter(x => !x.out).map(x => `${x.payee.name}:${x.cat}`)), new Set(['אקמה שיווק והפצה:salary', 'National Insurance (Israel):benefits', 'Amazon:refunds']));
+  assert.deepEqual(new Set(tx.filter(x => !x.out).map(x => `${x.payee.name}:${x.cat}`)), new Set(['אקמה שיווק והפצה:salary', 'National Insurance (Israel):benefits', 'Amazon:refunds', 'פירעון פקדון:drawn']));
 });
 
 test('insights are produced', () => {
@@ -81,4 +81,15 @@ test('the month still running is likely to end as the months before it did after
   const bs = markPartial(buckets('month', t(9, 1), t(11, 17)), t(9, 1), t(11, 17), 'month');
   assert.equal(likelyEnd(list, bs), 5300 + 700); // rent once, the rest of the month as before
   assert.equal(likelyEnd(list, markPartial(buckets('month', t(9, 1), t(10, 30)), t(9, 1), t(10, 30), 'month')), null);
+});
+
+test('the made-up data: a deposit paid back with interest, a savings plan and a loan', async () => {
+  const { findAccounts } = await import('../public/js/accounts.js');
+  const { CATEGORIES } = await import('../public/js/lexicon.js');
+  const { accounts, gains } = findAccounts(tx, { groupOf: id => CATEGORIES[id].group, start });
+  const by = Object.fromEntries(accounts.map(a => [a.id, a]));
+  assert.deepEqual(Object.keys(by).sort(), ['k:deposit', 'k:loan', 'k:savings']);
+  assert.deepEqual([by['k:deposit'].put, by['k:deposit'].back, by['k:deposit'].gain, by['k:deposit'].open], [20000, 20410, 410, 0]);
+  assert.deepEqual(gains.map(g => g.gain), [410]);
+  assert.equal(by['k:savings'].open, 36 * 1500);
 });

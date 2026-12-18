@@ -110,7 +110,7 @@ export function report(v, { money, spending, earning, statements, loneBills, rec
 
   return [
     h('header', {}, h('h1', {}, 'Spending report'), h('p', {}, `${day(from)} to ${day(to)}`), filters.length > 0 && h('p', { class: 'filter' }, 'Only: ', filters.map((f, i) => [i ? ' · ' : '', bdi(f)])), h('p', { class: 'note' }, `Made ${day(made)}`)),
-    h('div', { class: 'rkpis' }, kpi('Spent', money(spent)), kpi('A month', money(spent / months)), earned > 0 && kpi('Income', money(earned)), earned > 0 && kpi('Left over', money(earned - spent)), kpi('Transactions', now.filter(x => !x.rest).length.toLocaleString('en'))),
+    h('div', { class: 'rkpis' }, kpi('Spent', money(spent)), kpi('A month', money(spent / months)), earned > 0 && kpi('Income', money(earned)), earned > 0 && kpi('Left over', money(earned - spent)), kpi('Transactions', now.filter(x => !x.rest && !x.gainOf).length.toLocaleString('en'))),
     check.length > 0 && h('div', { class: 'rcheck' }, h('b', {}, 'Worth checking'), h('ul', {}, check.map(c => h('li', {}, c)))),
     spend.length > 0 && part('r-split', 'Where it went', null, bar, split),
     income.length > 0 && part('r-income', 'Where it came from', null, table('rsplit', [['Income'], ['Payments', 1], ['A month', 1], ['Share', 1], ['Total', 1]], cats(income).map(c => h('tr', {}, h('td', {}, h('i', { class: 'sw', style: { background: `var(--s${slotOf(c.id)})` } }), ' ', h('a', { href: `#rc-${c.id}` }, CATEGORIES[c.id].name)), h('td', { class: 'num' }, c.r.length), h('td', { class: 'num' }, money(c.total / months)), h('td', { class: 'num' }, `${Math.round(c.total / earned * 100)}%`), h('td', { class: 'num' }, money(c.total)))))),

@@ -4,7 +4,7 @@ import { isNarrow, ruleMatches, txKey } from '../enrich.js';
 import { CATEGORIES } from '../lexicon.js';
 import { clean, norm } from '../text.js';
 import { recompute, setRules, withRule } from './data.js';
-import { S } from './state.js';
+import { S, noAccounts } from './state.js';
 
 export function applyRule(rule, text) {
   const before = structuredClone(S.rules);
@@ -44,3 +44,13 @@ export function renamePayee(p, name) {
 }
 
 export const hasRules = () => S.rules.payees.length + S.rules.words.length + Object.keys(S.rules.single).length > 0;
+
+/** Your choices about accounts (accounts.js), saved with the categories and undone the same way. */
+export function changeAccounts(change, text) {
+  const before = structuredClone(S.rules);
+  S.rules.accounts ??= noAccounts();
+  change(S.rules.accounts);
+  setRules(S.rules);
+  recompute();
+  toast(text, 'Undo', () => { setRules(before); recompute(); });
+}

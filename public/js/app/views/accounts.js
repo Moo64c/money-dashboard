@@ -1,0 +1,110 @@
+// The Accounts tab: what you have now and where it sits, how it moved, and your corrections.
+import { KINDS, balanceOn, periodOf, valueOn, whole } from '../../accounts.js';
+import { DAY, buckets, day, markPartial, sum } from '../../analyze.js';
+import { legend, plot } from '../../charts.js';
+import { bdi, h, toast } from '../../dom.js';
+import { txKey } from '../../enrich.js';
+import { CATEGORIES } from '../../lexicon.js';
+import { norm } from '../../text.js';
+import { changeAccounts } from '../choices.js';
+import { renderView } from '../frame.js';
+import { notice } from '../notices.js';
+import { S, axis, count, iso, money } from '../state.js';
+import { card, slot } from '../ui.js';
+
+const KIND_SLOT = { bank: 3, deposit: 1, savings: 4, securities: 2, pension: 5, own: 7, other: 8, loan: 6 };
+const bankName = b => (S.banks.length > 1 || b.no ? `Bank account${b.no ? ` ${b.no}` : ''}` : 'Bank account');
+
+/** Everything you have now, and what is owed: the bank's balance, each account's value, cards still to be charged. */
+export function picture() {
+  const end = S.banks.reduce((m, b) => Math.max(m, b.balance?.t ?? 0), 0) || S.end;
+  const banks = S.banks.filter(b => b.balance).map(b => ({ id: b.id, name: bankName(b), kind: 'bank', value: b.balance.balance, t: b.balance.t, sure: true }));
+  const places = S.accounts.map(a => ({ a, id: a.id, name: a.name, kind: a.kind, value: valueOn(a, end), sure: a.balances.length > 0, least: !a.balances.length && KINDS[a.kind].grows && !a.opened }));
+  const cards = sum(S.statements.filter(q => q.state === 'upcoming').map(q => q.total));
+  const has = places.filter(p => !KINDS[p.kind].owed && p.value !== null), owes = places.filter(p => KINDS[p.kind].owed && p.value !== null);
+  const cash = sum(banks.map(b => b.value)), saved = sum(has.map(p => p.value)), owed = sum(owes.map(p => p.value)) + cards;
+  return { end, banks, places, cards, cash, saved, owed, total: cash + saved - owed, unknown: places.filter(p => p.value === null) };
+}
+
+export function accountsView(v) {
+  const p = picture();
+  if (!p.banks.length && !S.accounts.length) return [h('section', { class: 'card' }, h('p', {}, 'No bank balance or transfers to savings, investments, other accounts or loans were found.'))];
+  const kpi = (label, value, sub, cls) => h('div', { class: `kpi ${cls || ''}` }, h('div', { class: 'muted' }, label), h('div', { class: 'v' }, value), h('div', { class: 'd' }, sub));
+  const guesses = p.places.filter(q => q.value !== null && !q.sure).length;
+  return [
+    h('div', { class: 'kpis' },
+      kpi('You have now', money(p.total), `on ${day(p.end)}${guesses ? `, ${count(guesses, 'account')} estimated` : ''}`, 'hero'),
+      kpi('In the bank', money(p.cash), p.banks.length > 1 ? `${p.banks.length} accounts` : p.banks[0] ? `balance on ${day(p.banks[0].t)}` : 'no running balance in the files'),
+      kpi('Savings & investments', money(p.saved), `${count(p.places.filter(q => !KINDS[q.kind].owed && q.value !== null).length, 'account')}`),
+      kpi('Owed', money(p.owed), [p.cards && `${money(p.cards)} on cards, not charged yet`, p.places.some(q => KINDS[q.kind].owed && q.value !== null) && 'and loans'].filter(Boolean).join(' ') || 'nothing known'),
+      kpi('Gained in this period', money(sum(S.accounts.map(a => periodOf(a, v.from, v.to).gain))), 'interest and investment gains, counted as income')),
+    p.unknown.length > 0 && notice('accounts-unknown', {}, `Not counted in the total, because nothing says what is in ${p.unknown.length === 1 ? 'it' : 'them'}: ${p.unknown.map(q => q.name).join(', ')}. Click one and enter its balance on any date; the rest is built from the transfers.`),
+    where(p, v),
+    overTime(v),
+  ];
+}
+
+/** One row per place, with what moved in the period and its value now. Click a row to correct it. */
+function where(p, v) {
+  const head = h('thead', {}, h('tr', {}, h('th', {}, 'Account'), h('th', {}, 'Kind'), h('th', { class: 'num' }, 'Put in'), h('th', { class: 'num' }, 'Came back'), h('th', { class: 'num' }, 'Gained'), h('th', { class: 'num' }, 'Now'), h('th', {}, '')));
+  const bankRow = b => h('tr', { class: 'row' }, h('td', { class: 'grow' }, b.name), h('td', { class: 'when' }, 'Bank account'), h('td', {}), h('td', {}), h('td', {}), h('td', { class: 'num' }, money(b.value)), h('td', { class: 'muted' }, `running balance, ${day(b.t)}`));
+  const rows = p.places.map(q => {
+    const a = q.a, m = periodOf(a, v.from, v.to), open = S.open === `acct|${a.id}`, owed = KINDS[a.kind].owed;
+    return [h('tr', { class: 'row' },
+      h('td', { class: 'grow' }, h('button', { type: 'button', class: 'link nm', 'aria-expanded': String(open), onclick: () => { S.open = open ? null : `acct|${a.id}`; renderView(); } }, bdi(a.name))),
+      h('td', { class: 'when' }, KINDS[a.kind].name),
+      h('td', { class: 'num' }, m.put ? money(m.put) : '–'), h('td', { class: 'num' }, m.back ? money(m.back) : '–'), h('td', { class: 'num down' }, m.gain ? money(m.gain) : ''),
+      h('td', { class: 'num' }, q.value === null ? h('span', { class: 'muted' }, 'not known') : Math.abs(q.value) < 0.5 && !q.least ? h('span', { class: 'muted' }, 'empty') : `${owed ? '−' : ''}${q.least ? 'at least ' : q.sure ? '' : 'about '}${money(q.value)}`),
+      h('td', { class: 'muted' }, a.balances.length ? `from your balance of ${day(a.balances.at(-1).t)}` : a.unexplained > 0.5 ? `${money(a.unexplained)} came back that the files never show going in` : a.opened ? 'opened during the files' : owed ? 'enter what is owed' : '')),
+    open && h('tr', { class: 'inner' }, h('td', { colspan: '7' }, editor(a, q)))];
+  });
+  return card('where', 'Where it sits', `Built from the transfers in your files. Put in, came back and gained are for ${day(v.from)} to ${day(v.to)}; now is on ${day(p.end)}. Click an account to name it, merge it, set its balance or move a payment.`, {
+    chart: () => h('div', { class: 'scroll' }, h('table', { class: 'accounts' }, head, h('tbody', {}, p.banks.map(bankRow), rows),
+      h('tfoot', {}, p.cards > 0 && h('tr', {}, h('td', {}, 'Cards, not charged yet'), h('td', {}), h('td', {}), h('td', {}), h('td', {}), h('td', { class: 'num' }, `−${money(p.cards)}`), h('td', {})),
+        h('tr', {}, h('td', {}, 'Total'), h('td', {}), h('td', {}), h('td', {}), h('td', {}), h('td', { class: 'num' }, money(p.total)), h('td', {}))))),
+  });
+}
+
+function editor(a, q) {
+  const others = S.accounts.filter(b => b !== a);
+  const date = h('input', { type: 'date', class: 'field', value: iso(S.end), 'aria-label': 'Balance date' }), value = h('input', { type: 'number', class: 'field amt', step: '0.01', placeholder: KINDS[a.kind].owed ? 'Owed' : 'Balance', 'aria-label': 'Balance' });
+  const moveTo = x => h('select', { class: 'field', 'aria-label': 'Move this payment to another account', onchange: e => {
+    let id = e.target.value;
+    if (id === '+') { const name = prompt('Name of the new account'); if (!name?.trim()) { e.target.value = ''; return; } id = `u:${norm(name) || Date.now()}`; changeAccounts(c => { c.names[id] = name.trim().slice(0, 60); c.moved[txKey(x)] = id; }, `Moved to ${name.trim()}.`); return; }
+    if (id) changeAccounts(c => { c.moved[txKey(x)] = id; }, `Moved to ${S.accounts.find(b => b.id === id)?.name}.`);
+  } }, h('option', { value: '' }, 'Move to…'), others.map(b => h('option', { value: b.id }, b.name)), h('option', { value: '+' }, 'A new account…'));
+  return h('div', { class: 'acct' },
+    h('form', { class: 'inline', onsubmit: e => { e.preventDefault(); const name = e.target.elements.nm.value.trim(); changeAccounts(c => { if (name) c.names[a.id] = name.slice(0, 60); else delete c.names[a.id]; }, name ? `Renamed to ${name}.` : 'Name reset.'); } },
+      h('label', {}, 'Name ', h('input', { class: 'field', name: 'nm', dir: 'auto', value: a.name })), h('button', { class: 'btn' }, 'Rename'),
+      h('label', {}, 'Kind ', h('select', { class: 'field', onchange: e => changeAccounts(c => { c.kinds[a.id] = e.target.value; }, `${a.name} is now ${KINDS[e.target.value].name}.`) }, Object.entries(KINDS).map(([k, d]) => h('option', { value: k, selected: k === a.kind }, d.name)))),
+      others.length > 0 && h('label', {}, 'Merge into ', h('select', { class: 'field', onchange: e => { const b = others.find(o => o.id === e.target.value); if (b) changeAccounts(c => { c.merged[a.id] = b.id; }, `${a.name} merged into ${b.name}.`); } }, h('option', { value: '' }, 'Choose…'), others.map(b => h('option', { value: b.id }, b.name))))),
+    h('form', { class: 'inline', onsubmit: e => {
+      e.preventDefault();
+      const t = Date.parse(date.value), n = +value.value;
+      if (!(t >= Date.UTC(1970, 0, 1)) || value.value === '' || !Number.isFinite(n)) { toast('Give a date and an amount.'); return; }
+      changeAccounts(c => { c.balances[a.id] = [...(c.balances[a.id] || []).filter(b => b.t !== t), { t, value: n }]; }, `${a.name}: ${money(n)} on ${day(t)}.`);
+    } }, h('span', { class: 'muted' }, KINDS[a.kind].owed ? 'Owed on' : 'Balance on'), date, value, h('button', { class: 'btn' }, 'Set'),
+      a.balances.map(b => h('span', { class: 'chip' }, `${money(b.value)} on ${day(b.t)}`, h('button', { type: 'button', class: 'link', title: 'Remove this balance', onclick: () => changeAccounts(c => { c.balances[a.id] = (c.balances[a.id] || []).filter(x => x.t !== b.t); }, 'Balance removed.') }, '×')))),
+    q.least && h('p', { class: 'muted' }, 'At least: money that was there before your files, and growth that was never paid out, do not show in them.'),
+    h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'Bank description'), h('th', {}, 'Category'), h('th', { class: 'num' }, 'Amount'), h('th', { class: 'num' }, 'Of it, gain'), h('th', {}, ''))),
+      h('tbody', {}, [...a.rows].reverse().slice(0, 200).map(x => h('tr', { class: 'row' }, h('td', { class: 'when' }, day(x.t)), h('td', {}, bdi([x.desc, x.details].filter(Boolean).join(' · '))), h('td', {}, CATEGORIES[x.cat].name),
+        h('td', { class: `num ${x.out ? '' : 'down'}` }, `${x.out ? '−' : '+'}${money(whole(x), 2)}`), h('td', { class: 'num', title: x.why || null }, x.gained ? money(x.gained, 2) : x.cat === 'returns' ? money(x.abs, 2) : ''), h('td', {}, moveTo(x))))))));
+}
+
+/** Month-end values: the bank's balance and each kind of account, loans below the line. */
+function overTime(v) {
+  const bs = markPartial(buckets('month', v.from, v.to), v.from, v.to, 'month');
+  const at = b => Math.min(b.end, v.to);
+  const kinds = Object.keys(KINDS).filter(k => !KINDS[k].owed && S.accounts.some(a => a.kind === k));
+  const series = [
+    { id: 'bank', name: 'Bank', color: slot(KIND_SLOT.bank), values: bs.map(b => sum(S.banks.map(q => balanceOn(q.rows, at(b)) ?? 0))) },
+    ...kinds.map(k => ({ id: k, name: KINDS[k].name, color: slot(KIND_SLOT[k]), values: bs.map(b => sum(S.accounts.filter(a => a.kind === k).map(a => valueOn(a, at(b)) ?? 0))) })),
+  ];
+  const up = series.map(s => ({ ...s, values: s.values.map(n => Math.max(0, n)) }));
+  const loans = { id: 'loan', name: 'Loans', color: slot(KIND_SLOT.loan), values: bs.map(b => sum(S.accounts.filter(a => KINDS[a.kind].owed).map(a => valueOn(a, at(b)) ?? 0))) };
+  const overdraft = { id: 'over', name: 'Overdraft', color: 'var(--bad)', values: series[0].values.map(n => Math.max(0, -n)) };
+  const down = [loans, overdraft].filter(s => s.values.some(Boolean)), total = { id: 'total', name: 'You have', color: 'var(--ink)', values: bs.map((_, i) => sum(series.map(s => s.values[i])) - sum(down.map(s => s.values[i]))), line: true };
+  return card('worth', 'Over time', 'At the end of each month. Accounts with no balance you entered are estimated from the transfers', {
+    chart: () => h('div', {}, legend([...up, ...down, total]), plot({ name: 'What you have over time', columns: bs, series: up, down, line: total, fmt: money, axis })),
+  });
+}

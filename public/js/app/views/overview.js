@@ -1,4 +1,5 @@
 // The Overview tab.
+import { KINDS, periodOf } from '../../accounts.js';
 import { DAY, SCALES, buckets, day, groupBy, insights, likelyEnd, markPartial, sum } from '../../analyze.js';
 import { legend, pie, plot } from '../../charts.js';
 import { bdi, h, hideTip, showTip } from '../../dom.js';
@@ -10,6 +11,7 @@ import { $, S, axis, count, money } from '../state.js';
 import { card, goTo, groupColor, groupIds, matrixTable, seg, seriesFrom, showMore, slot, toggleSeries } from '../ui.js';
 import { flowChart, flowOf } from './flow.js';
 import { txTable } from './transactions.js';
+import { picture } from './accounts.js';
 
 function delta(now, before, upIsBad = true) {
   if (!before) return 'No earlier period to compare';
@@ -20,16 +22,17 @@ function delta(now, before, upIsBad = true) {
 
 /** What went into savings and what came back, so one is not mistaken for spending nor the other for income. */
 function savingsFlow(v) {
-  const rest = { ...S.f, cats: null }, rows = S.tx.filter(x => x.t >= v.from && x.t <= v.to && matches(x, rest));
-  const put = sum(rows.filter(x => x.out && CATEGORIES[x.cat].group === 'savings' && x.cat !== 'own').map(x => x.abs)), got = sum(rows.filter(x => !x.out && x.cat === 'drawn').map(x => x.abs)), gain = sum(rows.filter(x => !x.out && x.cat === 'returns').map(x => x.abs)), loan = sum(rows.filter(x => !x.out && x.cat === 'borrowed').map(x => x.abs));
+  const m = S.accounts.map(a => ({ a, ...periodOf(a, v.from, v.to) })), grow = m.filter(q => KINDS[q.a.kind].grows), loans = m.filter(q => KINDS[q.a.kind].owed);
+  const put = sum(grow.map(q => q.put)), back = sum(grow.map(q => q.back)), gain = sum(grow.map(q => q.gain)), kept = put - (back - gain), loan = sum(loans.map(q => q.put));
   const fig = (label, value) => h('div', {}, h('div', { class: 'muted' }, label), h('strong', {}, value));
-  return card('savings', 'Savings, in and out', 'Moving your own money is neither spending nor income', { chart: () => h('div', {}, h('div', { class: 'figs' }, fig('Moved to savings', money(put)), fig('Came back', money(got)), fig(put >= got ? 'Still put aside' : 'More came back than went in', money(Math.abs(put - got))), gain > 0 && fig('Interest & dividends, counted as income', money(gain)), loan > 0 && fig('Loans received', money(loan))),
-    h('p', { class: 'muted' }, got ? 'A deposit paid back together with its interest is counted here in full, because the bank does not say how much of it is interest.' : 'No savings coming back were recognized. If some of this income is savings, change its category to Back from savings.')) });
+  return card('savings', 'Savings, in and out', 'Moving your own money is neither spending nor income', { tools: [h('button', { type: 'button', class: 'btn', onclick: () => go('accounts') }, 'Each account')], chart: () => h('div', {}, h('div', { class: 'figs' }, fig('Moved to savings', money(put)), fig('Came back', money(back)), gain > 0 && fig('Of it, gains, counted as income', money(gain)), fig(kept >= 0 ? 'Still put aside' : 'More came back than went in', money(Math.abs(kept))), loan > 0 && fig('Loans received', money(loan))),
+    h('p', { class: 'muted' }, gain > 0 ? 'A gain is what came back beyond what went in, such as a deposit paid back with its interest. It counts as Interest & investment gains.' : 'No gains were found: nothing came back beyond what the files show going in.')) });
 }
 
 export function overview(v) {
   const { spend, income, from, to, months } = v;
   const inc = S.dir === 'in', main = inc ? income : spend, spent = sum(spend.map(x => x.abs)), got = sum(income.map(x => x.abs)), whole = inc ? got : spent;
+  const have = S.banks.some(b => b.balance) || S.accounts.length ? picture() : null;
   const len = to - from + DAY, covered = from - len >= S.start - 5 * DAY;
   const before = covered ? v.all.filter(x => x.t >= from - len && x.t < from) : [];
   const was = sum(before.filter(spending).map(x => x.abs)), wasIn = sum(before.filter(earning).map(x => x.abs));
@@ -59,7 +62,7 @@ export function overview(v) {
       kpi(inc ? (lookingAt() ? 'Came in, not income' : 'Income') : 'Spent', money(whole), `${day(from)} to ${day(to)}`, 'hero'),
       kpi('Per month', money(whole / months), inc ? delta(got, wasIn, false) : delta(spent, was)),
       ...(f.cats && !(inc ? spent : got) ? [] : [inc ? kpi('Spent', money(spent), delta(spent, was)) : kpi('Income', money(got), delta(got, wasIn, false)),
-      kpi('Left over', money(got - spent), got ? `${Math.round((1 - spent / got) * 100)}% of income` : '')]),
+      have && kpi('You have now', money(have.total), h('button', { type: 'button', class: 'link', onclick: () => go('accounts') }, `bank and savings, on ${day(have.end)}`))]),
       !inc && kpi('Recurring now', money(sum(live.map(r => r.perMonth))), h('button', { type: 'button', class: 'link', onclick: () => go('recurring') }, `a month, ${count(live.length, 'payment')}`))),
     blank.length > 0 && notice('blank', {}, `${count(blank.length, 'payment')} worth ${money(sum(blank.map(x => x.abs)))} ${blank.length === 1 ? 'has' : 'have'} no category yet.`, h('button', { type: 'button', class: 'link', onclick: () => { const d = blank.some(x => x.out === !inc) ? S.dir : inc ? 'out' : 'in'; if (d !== S.dir) turn(d); S.todo = 'none'; go('sort'); } }, 'Categorize them')),
     inc && back.length > 0 && notice('back', {}, `Not counted as income: ${money(sum(back.map(x => x.abs)))} that was already yours or is borrowed, such as savings coming back.`, h('button', { type: 'button', class: 'link', onclick: () => setFilter({ returned: true }) }, 'Count it')),

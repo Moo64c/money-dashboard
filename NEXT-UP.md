@@ -2,15 +2,15 @@
 
 Open work, most wanted first. Each item says what is wanted and where to start in the code.
 
-## 1. Other accounts
+## 1. Check the old wrong total
 
-Money already moves between the bank account and savings, deposits, other accounts of yours, stocks and loans. Those categories are left out of spending and income (`notSpending` in `public/js/lexicon.js`, and the **Savings, in and out** card in `public/js/app/views/overview.js`). Build on that:
+NEXT-UP once said "the total value shown for the covered data is wrong", without saying which figure. Probably income and spending skewed by savings moving in and out, since fixed by hand with categories. Now that gains are split out of money coming back (`placeMoney` in `public/js/app/data.js`), check whether any total still looks wrong on real data.
 
-- One line per account: what went in, what came out, the difference, over the filtered period.
-- What is in each account. Only the bank account has a running balance in its file. For the others, let the user enter a balance on a date and build from there.
-- **The total value shown for the covered data is wrong.** Find where it comes from and fix it before building on it.
-- Let the user edit: name an account, merge two, move a payment to the right account, correct a balance.
-- Keep it inside the password: everything entered is saved through `vault.js`, like the category choices.
+## 2. Accounts, next
+
+- A value over time for investments that grow without paying out: only a balance you enter shows growth.
+- Card statements as accounts of their own, with what is owed on each card.
+- Several bank files of different accounts: they are separate when the file prints an account number; otherwise they are one.
 
 ## Already suggested, not yet wanted
 
