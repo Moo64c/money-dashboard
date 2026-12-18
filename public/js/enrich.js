@@ -290,7 +290,8 @@ export function groupChecks(list, by = 'similar') {
   return groups;
 }
 
-export const txKey = x => [x.t, x.amount, x.ref, norm(x.desc), norm(x.details)].join('|');
+/** Names one payment. By the amount the bank moved: a row whose gain was split off keeps the key it had before. */
+export const txKey = x => [x.t, x.moved ?? x.amount, x.ref, norm(x.desc), norm(x.details)].join('|');
 
 /**
  * read(text) -> {cat, p} | null is the language model's answer, when there is one.

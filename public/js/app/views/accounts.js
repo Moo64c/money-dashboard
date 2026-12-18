@@ -12,7 +12,7 @@ import { notice } from '../notices.js';
 import { S, axis, count, iso, money } from '../state.js';
 import { card, slot } from '../ui.js';
 
-const KIND_SLOT = { bank: 3, deposit: 1, savings: 4, securities: 2, pension: 5, own: 7, other: 8, loan: 6 };
+const KIND_SLOT = { bank: 3, treasury: 6, deposit: 1, savings: 4, securities: 2, pension: 5, own: 7, other: 0, loan: 8 };
 const bankName = b => (S.banks.length > 1 || b.no ? `Bank account${b.no ? ` ${b.no}` : ''}` : 'Bank account');
 
 /** Everything you have now, and what is owed: the bank's balance, each account's value, cards still to be charged. */
@@ -70,7 +70,7 @@ function editor(a, q) {
   const date = h('input', { type: 'date', class: 'field', value: iso(S.end), 'aria-label': 'Balance date' }), value = h('input', { type: 'number', class: 'field amt', step: '0.01', placeholder: KINDS[a.kind].owed ? 'Owed' : 'Balance', 'aria-label': 'Balance' });
   const moveTo = x => h('select', { class: 'field', 'aria-label': 'Move this payment to another account', onchange: e => {
     let id = e.target.value;
-    if (id === '+') { const name = prompt('Name of the new account'); if (!name?.trim()) { e.target.value = ''; return; } id = `u:${norm(name) || Date.now()}`; changeAccounts(c => { c.names[id] = name.trim().slice(0, 60); c.moved[txKey(x)] = id; }, `Moved to ${name.trim()}.`); return; }
+    if (id === '+') { const name = prompt('Name of the new account'); if (!name?.trim()) { e.target.value = ''; return; } id = `u:${norm(name) || Date.now()}`; if (S.rules.accounts?.merged[id]) id += ` ${Date.now()}`; /* an account of this name was merged away: this is a new one */ changeAccounts(c => { c.names[id] = name.trim().slice(0, 60); c.moved[txKey(x)] = id; }, `Moved to ${name.trim()}.`); return; }
     if (id) changeAccounts(c => { c.moved[txKey(x)] = id; }, `Moved to ${S.accounts.find(b => b.id === id)?.name}.`);
   } }, h('option', { value: '' }, 'Move to…'), others.map(b => h('option', { value: b.id }, b.name)), h('option', { value: '+' }, 'A new account…'));
   return h('div', { class: 'acct' },

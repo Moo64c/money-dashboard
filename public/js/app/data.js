@@ -16,7 +16,7 @@ import { openImport } from './import-check.js';
 import { askReplace, replacedText } from './replace.js';
 import { importRules } from './backup.js';
 import { HUSHED } from './notices.js';
-import { $, RULES_KIND, S, money, noAccounts, noRules } from './state.js';
+import { $, RULES_KIND, S, count, money, noAccounts, noRules } from './state.js';
 
 export async function addFiles(list) {
   const problems = [], offers = [];
@@ -115,7 +115,7 @@ export function readRules(j) {
     accounts: readAccounts(plain(j.accounts)),
   };
 }
-const ACCOUNT_KINDS = ['deposit', 'savings', 'securities', 'pension', 'own', 'loan', 'other'];
+const ACCOUNT_KINDS = ['deposit', 'savings', 'securities', 'treasury', 'pension', 'own', 'loan', 'other'];
 function readAccounts(a) {
   const plain = o => (o && typeof o === 'object' && !Array.isArray(o) ? o : {}), str = v => typeof v === 'string' && v !== '';
   const only = (o, test) => Object.fromEntries(Object.entries(plain(o)).filter(([k, v]) => str(k) && test(v)));
@@ -224,11 +224,13 @@ function askModel() {
 function placeMoney(tx) {
   const order = new Map(S.sheets.map(s => [s.file, s.result?.check?.newestFirst ? -1 : 1])), accountOf = new Map(S.sheets.map(s => [s.file, s.result?.account || '']));
   const bankRows = tx.filter(x => !x.isCard).sort((a, b) => a.t - b.t || (order.get(a.file) ?? 1) * (a.id - b.id));
-  const { accounts, gains } = findAccounts(tx, { choices: S.rules.accounts ?? noAccounts(), keyOf: txKey, groupOf: id => CATEGORIES[id].group, start: bankRows[0]?.t ?? 0 });
+  const { accounts, gains, moves } = findAccounts(tx, { choices: S.rules.accounts ?? noAccounts(), keyOf: txKey, groupOf: id => CATEGORIES[id].group, start: bankRows[0]?.t ?? 0 });
+  for (const x of moves) Object.assign(x, { cat: x.out ? 'savings' : 'drawn', conf: 'sure', why: x.out ? 'a treasury bill' : 'a treasury bill paid back' });
   const extra = [];
   for (const { x, gain, lot } of gains) {
-    const why = lot ? `${money(gain, 2)} more than the ${money(lot.left, 2)} put in on ${day(lot.t)}` : 'more came back than went in';
+    const why = lot ? `${money(gain, 2)} more than the ${money(lot.left, 2)} put in on ${day(lot.t)}${lot.more ? ` and ${count(lot.more, 'later purchase')}` : ''}` : 'more came back than went in';
     if (gain >= x.abs - 0.005) { Object.assign(x, { cat: 'returns', conf: 'sure', why }); continue; }
+    x.moved = x.amount;
     extra.push({ ...x, id: x.id + 0.25, amount: gain, abs: gain, cat: 'returns', conf: 'sure', why, gainOf: x });
     Object.assign(x, { amount: x.amount - gain, abs: x.abs - gain, gained: gain });
   }
