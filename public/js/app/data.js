@@ -1,7 +1,7 @@
 // From files to categorized transactions: loading, saving, category choices, the language model.
 import { findAccounts } from '../accounts.js';
 import { day, findRecurring, groupBy } from '../analyze.js';
-import { ownMoves, foreignAccounts } from '../foreign.js';
+import { ownMoves, foreignAccounts, foreignPlaces } from '../foreign.js';
 import { foreignBanks, homeCurrency, linkCards, prepare, settle } from '../cards.js';
 import { toast } from '../dom.js';
 import { enrich, textsToRead, txKey } from '../enrich.js';
@@ -228,7 +228,6 @@ function askModel() {
 function placeMoney(tx) {
   const order = new Map(S.sheets.map(s => [s.file, s.result?.check?.newestFirst ? -1 : 1])), accountOf = new Map(S.sheets.map(s => [s.file, s.result?.account || '']));
   const bankRows = tx.filter(x => !x.isCard && !x.fx).sort((a, b) => a.t - b.t || (order.get(a.file) ?? 1) * (a.id - b.id));
-  // An account in another currency has a balance of its own: nothing about it has to be worked out from transfers.
   const { accounts, gains, moves } = findAccounts(tx.filter(x => !x.fx && !(x.conversion && x.cat === 'own')), { choices: S.rules.accounts ?? noAccounts(), keyOf: txKey, groupOf: id => CATEGORIES[id].group, start: bankRows[0]?.t ?? 0 });
   for (const x of moves) Object.assign(x, { cat: x.out ? 'savings' : 'drawn', conf: 'sure', why: x.out ? 'a treasury bill' : 'a treasury bill paid back' });
   const extra = [];
@@ -239,13 +238,17 @@ function placeMoney(tx) {
     extra.push({ ...x, id: x.id + 0.25, amount: gain, abs: gain, cat: 'returns', conf: 'sure', why, gainOf: x });
     Object.assign(x, { amount: x.amount - gain, abs: x.abs - gain, gained: gain });
   }
-  S.accounts = accounts;
+  // The same for money that left an account in another currency. Each place follows the one of the same name in the main currency.
+  const abroad = foreignPlaces(tx, { accounts: S.foreign, rates: S.rates, home: accounts, choices: S.rules.accounts, groupOf: id => CATEGORIES[id].group, keyOf: txKey });
+  extra.push(...abroad.extra);
+  S.accounts = accounts.flatMap(a => [a, ...abroad.accounts.filter(b => b.id === `${a.id}@${b.currency}`)]);
+  S.accounts.push(...abroad.accounts.filter(b => !S.accounts.includes(b)));
   S.banks = [...groupBy(bankRows, x => accountOf.get(x.file) || '')].map(([no, rows]) => ({ id: `bank:${no}`, no, rows, balance: [...rows].reverse().find(x => Number.isFinite(x.balance)) ?? null }));
   return [...tx, ...extra];
 }
 
 export function recompute() {
-  const other = foreignAccounts(S.foreignRows, S.raw.filter(x => !x.isCard), S.currency, S.rules.accounts?.rates);
+  const other = foreignAccounts(S.foreignRows, S.raw.filter(x => !x.isCard), S.currency, S.rules.accounts?.rates, x => Boolean(S.rules.accounts?.moved[txKey(x)]));
   S.foreign = other.accounts; S.rates = other.rates;
   const raw = [...S.raw.map(x => (other.pairs.has(x) ? { ...x, conversion: { currency: other.pairs.get(x).currency, amount: other.pairs.get(x).amount } } : x)), ...other.joining];
   const { tx: all, payees } = enrich(raw, S.rules, t => S.answers.get(t));

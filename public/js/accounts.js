@@ -52,19 +52,23 @@ export function accountKey(x) {
  * bank: [{id, name, rows}] each bank file's account, its rows with their running balances, newest last.
  * Returns {accounts, gains: [{x, gain, from}], moves: [x]}: every account with its rows, the part of each row that is a
  * gain, and rows that turned out to be your own money moving though their category says otherwise.
+ * suffix: ends the id of every account found here, for rows in another currency ("@USD"). Such an account is the part
+ * in that currency of the account with the plain id, so it follows where that one was merged; like(id) gives that one.
  */
-export function findAccounts(tx, { choices = {}, keyOf = () => null, groupOf, start }) {
-  const merged = choices.merged || {}, find = id => { const seen = new Set(); while (merged[id] && !seen.has(id)) { seen.add(id); id = merged[id]; } return id; };
+export function findAccounts(tx, { choices = {}, keyOf = () => null, groupOf, start, suffix = '', like = () => null }) {
+  const merged = choices.merged || {}, TREASURY = `k:treasury${suffix}`;
+  const next = id => { if (merged[id]) return merged[id]; const plain = suffix && id.endsWith(suffix) && merged[id.slice(0, -suffix.length)]; return plain ? plain + suffix : null; };
+  const find = id => { const seen = new Set(); for (let to = next(id); to && !seen.has(id); to = next(id)) { seen.add(id); id = to; } return id; };
   const byId = new Map(), chosen = new Map(), auto = new Map();
-  for (const x of tx) { if (x.isCard) continue; const to = choices.moved?.[keyOf(x)]; if (to) chosen.set(x, find(to)); auto.set(x, accountKey(x)); }
+  for (const x of tx) { if (x.isCard) continue; const to = choices.moved?.[keyOf(x)]; if (to) chosen.set(x, find(to)); const k = accountKey(x); auto.set(x, { ...k, key: k.key + suffix }); }
   const at = x => chosen.get(x) ?? find(auto.get(x).key);
   // Rows that may be bills: every move except loans and transfers to your own accounts, and income nobody explained.
   const maybe = [...auto.keys()].filter(x => (isMove(x, groupOf) && !['loans', 'borrowed', 'own'].includes(x.cat)) || (!x.out && x.conf !== 'set' && ['returns', 'otherIncome'].includes(x.cat)));
-  const { place, closes } = followBills(maybe, { at, fixed: x => chosen.has(x), home: find('k:treasury') });
+  const { place, closes } = followBills(maybe, { at, fixed: x => chosen.has(x), home: find(TREASURY) });
   const moves = [...auto.keys()].filter(x => x.conf !== 'set' && ['returns', 'other', 'otherIncome'].includes(x.cat) && (closes.has(x) || (x.cat !== 'returns' && isBill(x))));
   for (const x of auto.keys()) {
     if (!isMove(x, groupOf) && !closes.has(x)) continue;
-    const id = place.get(x) ?? at(x), kind = place.has(x) && id === find('k:treasury') ? 'treasury' : auto.get(x).kind;
+    const id = place.get(x) ?? at(x), kind = place.has(x) && id === find(TREASURY) ? 'treasury' : auto.get(x).kind;
     if (!byId.has(id)) byId.set(id, { id, kind, rows: [], kinds: new Map(), own: new Map(), names: new Map() });
     const a = byId.get(id);
     a.rows.push(x);
@@ -76,7 +80,7 @@ export function findAccounts(tx, { choices = {}, keyOf = () => null, groupOf, st
   // place, the closest one. Never for a payment you moved, or an account you named or moved or merged things into.
   const yours = new Set([...chosen.values(), ...Object.keys(merged).map(find), ...Object.keys(choices.names || {}), ...Object.keys(choices.balances || {})]);
   for (const a of [...byId.values()]) {
-    if (a.rows.some(x => x.out) || a.kind === 'loan' || choices.kinds?.[a.id] || yours.has(a.id) || a.id === 'k:treasury' || a.id.startsWith('no:')) continue;
+    if (a.rows.some(x => x.out) || a.kind === 'loan' || choices.kinds?.[a.id] || yours.has(a.id) || a.id === TREASURY || a.id.startsWith('no:')) continue;
     const over = b => Math.min(...b.rows.filter(y => y.out).flatMap(y => a.rows.filter(x => x.t > y.t && x.abs >= y.abs && x.abs <= y.abs * 1.25).map(x => x.abs / y.abs)));
     const home = [...byId.values()].filter(b => b !== a && b.kind !== 'treasury' && KINDS[b.kind].grows).map(b => ({ b, d: over(b) })).filter(q => q.d < Infinity).sort((p, q) => p.d - q.d)[0]?.b;
     if (home) { home.rows.push(...a.rows); byId.delete(a.id); }
@@ -84,9 +88,10 @@ export function findAccounts(tx, { choices = {}, keyOf = () => null, groupOf, st
   const gains = [];
   const accounts = [...byId.values()].map(a => {
     a.rows.sort((p, q) => p.t - q.t || p.id - q.id);
-    a.kind = choices.kinds?.[a.id] ?? [...(a.own.size ? a.own : a.kinds)].sort((p, q) => q[1] - p[1])[0][0];
+    const same = like(a.id);
+    a.kind = choices.kinds?.[a.id] ?? same?.kind ?? [...(a.own.size ? a.own : a.kinds)].sort((p, q) => q[1] - p[1])[0][0];
     const fallback = { deposit: 'Deposits', savings: 'Savings plans', securities: 'Investments', treasury: KINDS.treasury.name, pension: 'Pension and study funds', loan: 'Loans', own: 'Another account', other: 'Savings' }[a.kind];
-    a.name = choices.names?.[a.id] || (a.id.startsWith('k:') ? null : [...a.names].sort((p, q) => q[1] - p[1])[0]?.[0]) || fallback;
+    a.name = choices.names?.[a.id] || same?.name || (a.id.startsWith('k:') ? null : [...a.names].sort((p, q) => q[1] - p[1])[0]?.[0]) || fallback;
     a.balances = [...(choices.balances?.[a.id] || [])].sort((p, q) => p.t - q.t);
     replay(a, start, gains, closes, new Set(moves));
     delete a.kinds; delete a.own; delete a.names;
@@ -147,13 +152,15 @@ const take = (lots, amount, each = () => {}) => { let left = amount; while (left
 
 /** A row's whole amount, as the bank moved it: a gain split off into a row of its own is added back. */
 export const whole = x => x.abs + (x.gained || 0);
+/** An account in another currency has `rateAt(day)`. What follows is in the main currency unless `native` is asked for. */
+const at = (a, t, native) => (a.rateAt && !native ? a.rateAt(t) : 1);
 const gainIn = x => x.gained || (x.cat === 'returns' ? x.abs : 0);
 const into = (a, x) => (KINDS[a.kind].owed ? !x.out : x.out);
 
 /** What went in from the bank account, came back to it, and was gained, between two days. A loan repayment is money put in. */
-export function periodOf(a, from, to) {
-  const rows = a.rows.filter(x => x.t >= from && x.t <= to);
-  return { put: rows.filter(x => x.out).reduce((s, x) => s + whole(x), 0), back: rows.filter(x => !x.out).reduce((s, x) => s + whole(x), 0), gain: KINDS[a.kind].grows ? rows.reduce((s, x) => s + gainIn(x), 0) : 0, n: rows.length };
+export function periodOf(a, from, to, native = false) {
+  const rows = a.rows.filter(x => x.t >= from && x.t <= to), add = (list, f) => list.reduce((s, x) => s + f(x) * at(a, x.t, native), 0);
+  return { put: add(rows.filter(x => x.out), whole), back: add(rows.filter(x => !x.out), whole), gain: KINDS[a.kind].grows ? add(rows, gainIn) : 0, n: rows.length };
 }
 
 /**
@@ -161,7 +168,11 @@ export function periodOf(a, from, to) {
  * when it is paid out, since growth in between does not show in the files. From the latest balance you entered
  * before the day (or the first after it, going back); otherwise from the money that was there before the files.
  */
-export function valueOn(a, t) {
+export function valueOn(a, t, native = false) {
+  const v = held(a, t);
+  return v === null ? null : v * at(a, t, native);
+}
+function held(a, t) {
   const step = x => (into(a, x) ? whole(x) : -whole(x)) + (KINDS[a.kind].grows ? gainIn(x) : 0);
   const before = a.balances.filter(b => b.t <= t).at(-1), after = a.balances.find(b => b.t > t);
   if (before) return a.rows.filter(x => x.t > before.t && x.t <= t).reduce((v, x) => v + step(x), before.value);

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { foreignBanks, homeCurrency, prepare } from '../public/js/cards.js';
 import { enrich, txKey } from '../public/js/enrich.js';
-import { foreignAccounts, heldOn, ownMoves, rateOn } from '../public/js/foreign.js';
+import { findAccounts, periodOf, valueOn } from '../public/js/accounts.js';
+import { foreignAccounts, foreignPlaces, heldOn, ownMoves, rateOn } from '../public/js/foreign.js';
 import { CATEGORIES } from '../public/js/lexicon.js';
 import { reconcile } from '../public/js/reconcile.js';
 import { detectLayout, extract, mergeFiles } from '../public/js/table.js';
@@ -78,4 +79,46 @@ test('a better rate does not lose a category you chose for a payment', () => {
 test('a file with no deposits table: what went in and has not come back', () => {
   const [a] = work([sheetOf(build(current.slice(0, 5)), 'usd'), ils()]).accounts;
   assert.deepEqual([a.exact, a.depositOn(day(2025, 6, 1))], [false, 20000]);
+});
+
+const placesOf = (sheets, choices = {}, mine) => {
+  const group = id => CATEGORIES[id].group, moved = x => Boolean(choices.moved?.[txKey(x)]);
+  const main = mergeFiles(prepare(sheets)).tx, rows = mergeFiles(foreignBanks(sheets)).tx, f = foreignAccounts(rows, main, homeCurrency(sheets), mine, moved);
+  const { tx } = enrich([...main.map(x => (f.pairs.has(x) ? { ...x, conversion: {} } : x)), ...f.joining], { payees: [], single: {}, ...choices.rules });
+  ownMoves(tx, CATEGORIES);
+  const home = findAccounts(tx.filter(x => !x.fx && !(x.conversion && x.cat === 'own')), { choices, keyOf: txKey, groupOf: group, start: 0 }).accounts;
+  return { tx, f, home, ...foreignPlaces(tx, { accounts: f.accounts, rates: f.rates, home, choices, groupOf: group, keyOf: txKey }) };
+};
+const trade = [[day(2025, 1, 5), 'עמלת מט"ח', -10], [day(2025, 6, 2), 'העברת כספים', -5000], [day(2026, 1, 2), 'העברת כספים', 5600]];
+const traded = () => sheetOf(build(trade), 'usd'), rate = { USD: [{ t: day(2025, 6, 1), value: 3.5 }, { t: day(2026, 1, 1), value: 4 }] };
+const invest = [[day(2026, 1, 1), 'קניית ני"ע', -300], [day(2026, 3, 5), 'שופרסל', -200]];
+
+test('a transfer out of the dollar account makes an account in dollars, worth shekels at the rate of the day', () => {
+  const { accounts: [a, ...rest], home } = placesOf([traded(), sheetOf(shekels(invest), 'ils')], {}, rate);
+  assert.deepEqual([rest.length, a.currency, a.id.endsWith('@USD'), a.rows.map(x => x.amount)], [0, 'USD', true, [-5000, 5600]]);
+  const t = day(2025, 7, 1);
+  assert.deepEqual([valueOn(a, t, true), valueOn(a, t), periodOf(a, t - 60 * 864e5, t).put, periodOf(a, t - 60 * 864e5, t, true).put], [5000, 17500, 17500, 5000]);
+  assert.equal(home.length, 1); // the shekel side is left alone
+});
+
+test('it can go to an account known from shekels, which then holds dollars too; what it made is a gain', () => {
+  const sheets = () => [traded(), sheetOf(shekels(invest), 'ils')], plain = placesOf(sheets(), {}, rate), into = plain.home[0];
+  const moved = Object.fromEntries(plain.accounts[0].rows.map(x => [txKey(x), `${into.id}@USD`]));
+  const { accounts: [a], tx, extra } = placesOf(sheets(), { moved }, rate);
+  assert.deepEqual([a.id, a.name, a.kind, Math.round(a.gain)], [`${into.id}@USD`, into.name, 'securities', 600]);
+  assert.deepEqual(extra.map(x => [x.cat, x.amount, x.fx.amount]), [['returns', 2400, 600]]);
+  assert.deepEqual([plain, { tx }].map(q => q.tx.find(x => x.fx?.row.amount === -5000).conf), ['guess', 'sure']); // the bank does not say where to, until you do
+  const back = tx.find(x => x.fx?.row.amount === 5600);
+  assert.deepEqual([back.amount, back.fx.amount, moved[txKey(back)]], [20000, 5000, a.id]); // still found under the key it was saved by
+  // Balances are in dollars, and merging the shekel account takes its dollars along.
+  const other = placesOf(sheets(), { moved, balances: { [a.id]: [{ t: day(2026, 2, 1), value: 900 }] }, merged: { [into.id]: 'u:broker' }, names: { 'u:broker': 'Broker' } }, rate).accounts[0];
+  assert.deepEqual([other.id, other.name], ['u:broker@USD', 'Broker']);
+  assert.equal(valueOn(placesOf(sheets(), { moved, balances: { [a.id]: [{ t: day(2026, 2, 1), value: 900 }] } }, rate).accounts[0], day(2026, 3, 1)), 3600);
+});
+
+test('a transfer taken for a conversion is not one once you move it', () => {
+  const sheets = () => [usd(), ils()], before = placesOf(sheets()), x = before.tx.find(q => q.fx?.paired);
+  const after = placesOf(sheets(), { moved: { [txKey(x)]: 'u:broker@USD' }, names: { 'u:broker@USD': 'Broker' }, rules: { single: { [txKey(x)]: 'own' } } }, { USD: [{ t: day(2026, 1, 1), value: 3.6 }] });
+  assert.deepEqual([before.f.pairs.size, after.f.pairs.size], [1, 0]);
+  assert.deepEqual(after.accounts.find(a => a.id === 'u:broker@USD').rows.map(r => r.amount), [-15000]);
 });
