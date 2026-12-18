@@ -161,7 +161,7 @@ export function pie({ parts, fmt, onPick, name }) {
     a = b;
   });
   show(-1);
-  return h('div', { class: 'pie' }, h('div', { class: 'ring' }, s('svg', { viewBox: '-101 -101 202 202', role: 'img', 'aria-label': `${name}. The amounts are in the list that follows.` }, marks), h('div', { class: 'mid' }, head, figure, note)), h('div', { class: 'slices' }, rows));
+  return h('div', { class: 'pie' }, h('div', { class: 'ring' }, s('svg', { viewBox: '-101 -101 202 202', role: 'img', 'aria-label': `${name}. The amounts are in the list that follows.` }, marks), h('div', { class: 'hole' }, head, figure, note)), h('div', { class: 'slices' }, rows));
 }
 
 export function legend(series, { toggle, hidden, lines } = {}) {
