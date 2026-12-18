@@ -2,15 +2,7 @@
 
 Open work, most wanted first. Each item says what is wanted and where to start in the code.
 
-## 1. Marking the current month as not finished
-
-The latest month looks like a sudden drop in spending and income, and it pulls down averages and trends.
-
-- Mark the last step as partial wherever it shows: Overview, Compare years, Explore, Cash flow, the PDF.
-- Cash flow already marks steps the data covers only partly and leaves them out of averages (`cashFlow` in `public/js/analyze.js`). Do the same everywhere, based on the date of the last row.
-- Optionally show "so far" next to "at this pace".
-
-## 2. Checks on GitHub
+## 1. Checks on GitHub
 
 Tests already run before every Pages publish (`.github/workflows/pages.yml`). Still missing:
 
@@ -18,7 +10,7 @@ Tests already run before every Pages publish (`.github/workflows/pages.yml`). St
 - A scan for private data, because the repository is public: spreadsheets, account-number shapes, and Hebrew names or amounts that are not in the invented test data. `.gitignore` can't spot a real name pasted into a test.
 - Fail on invisible or bidi characters in source files (the company commit scanner blocks these locally, but GitHub doesn't).
 
-## 3. Income
+## 2. Income
 
 Income is a switch on the same views as spending. It deserves its own view:
 
@@ -27,7 +19,7 @@ Income is a switch on the same views as spending. It deserves its own view:
 - Changes over time: raises, a stopped benefit, a new source.
 - Something clearer than a pie chart: one row per source with its usual day, usual amount and a small history.
 
-## 4. Other accounts
+## 3. Other accounts
 
 Money already moves between the bank account and savings, deposits, other accounts of yours, stocks and loans. Those categories are left out of spending and income (`notSpending` in `public/js/lexicon.js`, and the **Savings, in and out** card in `public/js/app/views/overview.js`). Build on that:
 

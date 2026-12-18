@@ -2,7 +2,7 @@
 // so the text stays real text (searchable, right-to-left where it should be) and nothing leaves the page.
 import { h, bdi } from './dom.js';
 import { CATEGORIES, GROUPS, METHODS, slotOf } from './lexicon.js';
-import { SCALES, buckets, day, groupBy, pivot, sum } from './analyze.js';
+import { SCALES, buckets, day, groupBy, markPartial, partLabel, pivot, sum } from './analyze.js';
 
 const monthOf = SCALES.month.of, monthName = t => new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(t);
 const color = group => `var(--s${GROUPS[group].slot})`;
@@ -60,13 +60,14 @@ export function report(v, { money, spending, earning, statements, loneBills, rec
   if (maybe.length) check.push([`${maybe.length} ${maybe.length === 1 ? 'category is a guess' : 'categories are guesses'}. They have a dashed outline.`]);
 
   /* ---- month by month ---- */
-  const scale = buckets('month', from, to).length > 36 ? 'quarter' : 'month', bs = buckets('month', from, to), big = buckets(scale, from, to);
+  const scale = buckets('month', from, to).length > 36 ? 'quarter' : 'month', bs = markPartial(buckets('month', from, to), from, to, 'month'), big = markPartial(buckets(scale, from, to), from, to, scale);
+  const running = bs.at(-1)?.running ? `${bs.at(-1).label} is not finished: the data stops on ${day(to)}.` : null;
   const perBar = pivot(spend, scale, big, x => x.group), order = groups.map(g => g.g), tallest = Math.max(1, ...big.map((_, i) => sum(order.map(g => perBar.get(g)?.[i] || 0))));
-  const chart = h('div', { class: 'rchart' }, big.map((b, i) => h('div', {}, h('div', { class: 'col' }, order.map(g => h('i', { style: { height: `${(perBar.get(g)?.[i] || 0) / tallest * 100}%`, background: color(g) } })).reverse()), h('span', {}, big.length <= 14 || /^\d{4}$/.test(b.tick) || (big.length <= 26 && i % 2 === 0 && !/^\d{4}$/.test(big[i + 1]?.tick ?? '')) ? b.tick : '\u00a0'))));
+  const chart = h('div', { class: 'rchart' }, big.map((b, i) => h('div', { class: b.partial ? 'part' : null }, h('div', { class: 'col' }, order.map(g => h('i', { style: { height: `${(perBar.get(g)?.[i] || 0) / tallest * 100}%`, background: color(g) } })).reverse()), h('span', {}, big.length <= 14 || /^\d{4}$/.test(b.tick) || (big.length <= 26 && i % 2 === 0 && !/^\d{4}$/.test(big[i + 1]?.tick ?? '')) ? b.tick : '\u00a0'))));
   const byMonth = pivot(spend, 'month', bs, x => x.group), inMonth = pivot(income, 'month', bs, () => 'i').get('i') || [], anchors = new Set(blocks.map(b => monthOf(b.t)));
   const monthTable = table('rmonths', [['Month'], ...order.map(g => [h('span', {}, h('i', { class: 'sw', style: { background: color(g) } }), ' ', GROUPS[g].name), 1]), ['Spent', 1], ...(earned ? [['Income', 1], ['Left', 1]] : [])], [...bs.map((b, i) => {
     const all = sum(order.map(g => byMonth.get(g)?.[i] || 0)), got = inMonth[i] || 0, cell = n => h('td', { class: 'num' }, n ? money(n) : '–');
-    return h('tr', {}, h('td', {}, anchors.has(b.key) ? h('a', { href: `#rm-${b.key}` }, b.label) : b.label), order.map(g => cell(byMonth.get(g)?.[i] || 0)), h('td', { class: 'num' }, h('b', {}, money(all))), earned ? [cell(got), h('td', { class: `num ${got < all ? 'up' : ''}` }, money(got - all))] : []);
+    return h('tr', {}, h('td', {}, anchors.has(b.key) ? h('a', { href: `#rm-${b.key}` }, partLabel(b)) : partLabel(b)), order.map(g => cell(byMonth.get(g)?.[i] || 0)), h('td', { class: 'num' }, h('b', {}, money(all))), earned ? [cell(got), h('td', { class: `num ${got < all ? 'up' : ''}` }, money(got - all))] : []);
   }), h('tr', { class: 'sum' }, h('td', {}, 'Total'), groups.map(g => h('td', { class: 'num' }, money(g.total))), h('td', { class: 'num' }, money(spent)), earned ? [h('td', { class: 'num' }, money(earned)), h('td', { class: 'num' }, money(earned - spent))] : [])]);
 
   /* ---- every transaction ---- */
@@ -113,7 +114,7 @@ export function report(v, { money, spending, earning, statements, loneBills, rec
     check.length > 0 && h('div', { class: 'rcheck' }, h('b', {}, 'Worth checking'), h('ul', {}, check.map(c => h('li', {}, c)))),
     spend.length > 0 && part('r-split', 'Where it went', null, bar, split),
     income.length > 0 && part('r-income', 'Where it came from', null, table('rsplit', [['Income'], ['Payments', 1], ['A month', 1], ['Share', 1], ['Total', 1]], cats(income).map(c => h('tr', {}, h('td', {}, h('i', { class: 'sw', style: { background: `var(--s${slotOf(c.id)})` } }), ' ', h('a', { href: `#rc-${c.id}` }, CATEGORIES[c.id].name)), h('td', { class: 'num' }, c.r.length), h('td', { class: 'num' }, money(c.total / months)), h('td', { class: 'num' }, `${Math.round(c.total / earned * 100)}%`), h('td', { class: 'num' }, money(c.total)))))),
-    part('r-months', 'Month by month', nested ? 'Card purchases count in the month they were made. In the full list further on, they sit under the bill that paid for them, so single months can differ. The totals are the same.' : null, spend.length > 0 && chart, monthTable),
+    part('r-months', 'Month by month', [running, nested && 'Card purchases count in the month they were made. In the full list further on, they sit under the bill that paid for them, so single months can differ. The totals are the same.'].filter(Boolean).join(' ') || null, spend.length > 0 && chart, monthTable),
     spend.length > 0 && part('r-top', 'Biggest payees', null, top), single.length > 0 && part('r-large', 'Biggest payments', often.size ? 'Without the recurring ones, which are listed next.' : null, largest), steady,
     h('section', { class: 'new' }, h('h2', {}, 'Every transaction, in order'), h('p', { class: 'note' }, nested ? 'Each card bill is followed by the purchases it paid for. “Bank account” is what moved in the account; “On the card” is what is inside the bill.' : 'Oldest first.'), sections),
     index.length > 0 && h('section', { class: 'new' }, h('h2', {}, 'By category and payee'), h('div', { class: 'rindex' }, index)),

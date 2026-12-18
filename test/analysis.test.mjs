@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { demoSheet } from '../public/js/demo.js';
 import { detectLayout, extract } from '../public/js/table.js';
 import { enrich } from '../public/js/enrich.js';
-import { cashFlow, drivers, monthFrom, findRecurring, insights, buckets, pivot, isSpending, sum } from '../public/js/analyze.js';
+import { cashFlow, drivers, monthFrom, findRecurring, insights, buckets, likelyEnd, markPartial, partLabel, pivot, isSpending, sum } from '../public/js/analyze.js';
 
 const sheet = demoSheet();
 const ex = extract(sheet, detectLayout(sheet), 'demo');
@@ -62,4 +62,23 @@ test('cash flow adds up, spots overspending and explains every change', () => {
   assert.deepEqual(g.steps.map(x => [x.label, x.in, x.out]), [['9 Dec 2025 – 8 Jan 2026', 0, 0], ['9 Jan – 8 Feb 2026', 100, 150], ['9 Feb – 8 Mar 2026', 100, 50], ['9 Mar – 8 Apr 2026', 120, 70]]);
   // A period that starts inside a step leaves out what came before it.
   assert.equal(cashFlow(ins, outs, 'month', { ...span, from: D(2, 6) }).steps[0].out, 50);
+});
+
+test('the month still running at the last row is marked, whole months are not', () => {
+  const bs = markPartial(buckets('month', Date.UTC(2026, 9, 3), Date.UTC(2026, 11, 17)), Date.UTC(2026, 9, 3), Date.UTC(2026, 11, 17), 'month');
+  assert.deepEqual(bs.map(b => Boolean(b.partial)), [false, false, true]); // the 3rd is close enough to the 1st
+  assert.equal(bs[2].running, true);
+  assert.equal(Math.round(bs[2].partial * 31), 17);
+  assert.equal(partLabel(bs[2]), 'Dec 2026, so far');
+  const late = markPartial(buckets('month', Date.UTC(2026, 9, 15), Date.UTC(2026, 10, 29)), Date.UTC(2026, 9, 15), Date.UTC(2026, 10, 29), 'month');
+  assert.deepEqual(late.map(b => [Boolean(b.partial), Boolean(b.running)]), [[true, false], [false, false]]);
+  assert.equal(partLabel(late[0]), 'Oct 2026, partly covered');
+});
+
+test('the month still running is likely to end as the months before it did after the same day', () => {
+  const t = (m, d) => Date.UTC(2026, m, d), pay = (m, d, abs) => ({ t: t(m, d), abs });
+  const list = [9, 10, 11].flatMap(m => [pay(m, 1, 5000), pay(m, 10, 300), ...(m < 11 ? [pay(m, 25, 700)] : [])]);
+  const bs = markPartial(buckets('month', t(9, 1), t(11, 17)), t(9, 1), t(11, 17), 'month');
+  assert.equal(likelyEnd(list, bs), 5300 + 700); // rent once, the rest of the month as before
+  assert.equal(likelyEnd(list, markPartial(buckets('month', t(9, 1), t(10, 30)), t(9, 1), t(10, 30), 'month')), null);
 });

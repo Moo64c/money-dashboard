@@ -46,6 +46,34 @@ export function buckets(scale, from, to) {
   return keys.map(k => ({ key: k, label: s.label(k), tick: (s.tick || s.label)(k), end: s.cyclic ? null : s.next(k) - DAY }));
 }
 
+/**
+ * Steps the data or the period covers only partly, such as the month still running at the last row: they would
+ * look like a sudden drop. Each gets `partial`, the share of its days covered, and `running` when the data stops
+ * inside it. The slack is cashFlow's: a month that starts on the 3rd or ends on the 29th is whole.
+ */
+export function markPartial(bs, from, to, scale) {
+  const slack = scale === 'week' ? 0 : 1;
+  for (const b of bs) {
+    if (b.end === null || (b.key >= from - 4 * DAY * slack && b.end <= to + 2 * DAY * slack)) continue;
+    b.partial = (Math.min(b.end, to) - Math.max(b.key, from) + DAY) / (b.end - b.key + DAY);
+    b.running = b.end > to;
+    if (b.running) b.upTo = to;
+  }
+  return bs;
+}
+/**
+ * What the step still running is likely to come to: what it has so far, plus what the full steps before it (the
+ * last six) had after the same point. Rent paid on the 1st is not counted again, as a straight line would.
+ */
+export function likelyEnd(list, bs) {
+  const b = bs.at(-1), before = bs.slice(0, -1).filter(p => !p.partial).slice(-6);
+  if (!b?.running || !before.length) return null;
+  const cut = b.upTo - b.key, rest = before.map(p => sum(list.filter(x => x.t > p.key + cut && x.t <= p.end).map(x => x.abs)));
+  return sum(list.filter(x => x.t >= b.key && x.t <= b.upTo).map(x => x.abs)) + sum(rest) / rest.length;
+}
+/** What a step's label says when it is only partly covered. */
+export const partLabel = b => (!b.partial ? b.label : b.running ? `${b.label}, so far` : `${b.label}, partly covered`);
+
 /** rows x series matrix: {seriesId: number[] aligned with buckets}. */
 export function pivot(list, scale, bs, seriesOf) {
   const at = new Map(bs.map((b, i) => [b.key, i])), of = scaleOf(scale).of, out = new Map();

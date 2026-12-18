@@ -1,5 +1,5 @@
 // The Overview tab.
-import { DAY, SCALES, buckets, day, groupBy, insights, sum } from '../../analyze.js';
+import { DAY, SCALES, buckets, day, groupBy, insights, likelyEnd, markPartial, sum } from '../../analyze.js';
 import { legend, pie, plot } from '../../charts.js';
 import { bdi, h, hideTip, showTip } from '../../dom.js';
 import { CATEGORIES } from '../../lexicon.js';
@@ -38,7 +38,7 @@ export function overview(v) {
   const saved = v.now.filter(x => x.out && CATEGORIES[x.cat].notSpending && !spending(x));
   const bills = v.now.filter(x => x.cat === 'cards' && x.out), listed = S.f.cards ? [] : bills.filter(alreadyListed), lump = bills.filter(x => !alreadyListed(x) && !x.rest);
 
-  const bs = buckets(S.scale, from, to);
+  const bs = markPartial(buckets(S.scale, from, to), from, to, S.scale);
   const groups = new Set(main.map(x => x.group));
   const split = !inc && groups.size > 1 ? 'group' : 'category';
   const series = seriesFrom(main, split, S.scale, bs), shown = series.filter(x => !S.hidden.has(x.id));
@@ -71,7 +71,7 @@ export function overview(v) {
     tuckedLine(),
     card('time', inc ? 'Income over time' : 'Spending over time', S.scale === 'week' ? null : `Click a ${S.scale} to zoom in`, {
       tools: [seg('Period', [['week', 'Week'], ['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year']], S.scale, x => { S.scale = x; })],
-      chart: () => h('div', {}, legend(series, { hidden: S.hidden, toggle: toggleSeries }), plot({ name: inc ? 'Income over time' : 'Spending over time', columns: bs, series: shown, fmt: money, axis, onPick: S.scale === 'week' ? null : zoom })),
+      chart: () => h('div', {}, legend(series, { hidden: S.hidden, toggle: toggleSeries }), plot({ name: inc ? 'Income over time' : 'Spending over time', columns: bs, series: shown, fmt: money, axis, onPick: S.scale === 'week' ? null : zoom, likely: S.hidden.size ? null : likelyEnd(main, bs) })),
       table: () => matrixTable(SCALES[S.scale].name, bs, shown),
     }),
     h('div', { class: 'two' },

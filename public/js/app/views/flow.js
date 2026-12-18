@@ -25,7 +25,7 @@ export function flowChart(flow, { show = 'both', split = 'none', scale, height =
   const ins = { id: 'in', name: 'Income', color: IN, values: col(x => x.in) };
   const net = { id: 'net', name: 'Left over', color: 'var(--ink)', values: col(x => x.net), line: true };
   const tip = i => { const x = steps[i], was = flow.versus(x, 'before'); return [{ name: 'Income', value: money(x.in), color: IN }, { name: 'Spending', value: money(x.out), color: 'var(--s0)' }, { name: leftWord(x.net), value: money(Math.abs(x.net)), color: x.net < 0 ? 'var(--bad)' : 'var(--good)' }, ...(x.full && was?.full ? [{ name: 'Against the step before', value: signed(x.net - was.net) }] : []), { name: 'Running total', value: money(x.run) }, ...(x.full ? [] : [{ name: 'Only part of this step is covered', value: '' }])]; };
-  const common = { columns: steps, fmt: money, axis, height, onPick, tip, selected };
+  const common = { columns: steps.map(x => (x.full ? x : { ...x, partial: true, running: x.end > S.end })), fmt: money, axis, height, onPick, tip, selected };
   const red = { id: 'beyond', name: 'Overspent', color: 'var(--bad)' };
   if (show === 'net') {
     const up = { id: 'left', name: 'Left over', color: IN, values: col(x => Math.max(0, x.net)) }, down = { ...red, values: col(x => Math.max(0, -x.net)) };

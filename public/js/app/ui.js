@@ -1,5 +1,5 @@
 // Building blocks the views share.
-import { groupBy, pivot, sum } from '../analyze.js';
+import { groupBy, partLabel, pivot, sum } from '../analyze.js';
 import { bdi, h } from '../dom.js';
 import { CATEGORIES, GROUPS, METHODS, slotOf } from '../lexicon.js';
 import { setFilter } from './filter.js';
@@ -59,7 +59,7 @@ export function matrixTable(first, columns, series, fmt = money) {
   const totals = columns.map((_, i) => sum(series.map(x => x.values[i] || 0)));
   return h('div', { class: 'scroll' }, h('table', {},
     h('thead', {}, h('tr', {}, h('th', {}, first), series.map(x => h('th', { class: 'num' }, bdi(x.name))), series.length > 1 && h('th', { class: 'num' }, 'Total'))),
-    h('tbody', {}, columns.map((c, i) => h('tr', { class: 'row' }, h('td', {}, c.label), series.map(x => h('td', { class: 'num' }, fmt(x.values[i] || 0))), series.length > 1 && h('td', { class: 'num' }, fmt(totals[i]))))),
+    h('tbody', {}, columns.map((c, i) => h('tr', { class: 'row' }, h('td', {}, partLabel(c)), series.map(x => h('td', { class: 'num' }, fmt(x.values[i] || 0))), series.length > 1 && h('td', { class: 'num' }, fmt(totals[i]))))),
     h('tfoot', {}, h('tr', {}, h('td', {}, 'Total'), series.map(x => h('td', { class: 'num' }, fmt(sum(x.values)))), series.length > 1 && h('td', { class: 'num' }, fmt(sum(totals)))))));
 }
 

@@ -49,6 +49,8 @@ The reader finds columns by their headers and also knows `.csv`, `.tsv` and the 
 
 **Cash flow.** Income above the line, spending below it, and red where spending went beyond income. Divide it by week, month (starting on any day, such as payday), quarter, half year or year, and split either side. Click a step to see what changed against the one before, a year earlier or the average; the listed changes add up to the whole difference. Steps the data covers only partly are marked and left out of averages and counts.
 
+**The month still running.** Wherever spending or income is shown over time (Overview, Cash flow, Compare years, Explore, the PDF), a step the data stops in the middle of is drawn lighter or dashed and called "so far". Hovering it also shows what it is likely to come to: what it has so far, plus what the six full steps before it had after the same day, so rent paid on the 1st is not counted twice.
+
 **Notices.** The notices on the Overview can be dismissed with ×. A line below them brings them back, and they return by themselves when your files change.
 
 **PDF.** **Export PDF** (or the browser's Print) turns whatever is filtered into a document: totals, categories, months, biggest and recurring payments, every transaction in order with card purchases nested under their bill, and an index by payee. Choose “Save as PDF” in the print window. It is made by the browser, so nothing is sent anywhere.

@@ -1,4 +1,5 @@
 // Hand-drawn SVG charts. Every chart shares one hover model: snap to a column, list every series.
+import { partLabel } from './analyze.js';
 import { h, s, bdi, showTip, hideTip } from './dom.js';
 
 function niceMax(v) {
@@ -11,11 +12,13 @@ const roundedBottom = (x, y, w, ht, r) => { r = Math.min(r, w / 2, ht); return `
 const roundedTop = (x, y, w, ht, r) => { r = Math.min(r, w / 2, ht); return `M${x},${y + ht}V${y + r}q0,${-r} ${r},${-r}h${w - 2 * r}q${r},0 ${r},${r}V${y + ht}z`; };
 
 /**
- * columns: [{label, tick}], series: [{id, name, color, values, width?}]
+ * columns: [{label, tick, partial?, running?}], series: [{id, name, color, values, width?, soft?}]
+ * A partial column (markPartial in analyze.js) is drawn lighter, and a line into it dashed; `soft` marks such points in one series only.
+ * `likely` is what the last column, still running, will probably come to (likelyEnd in analyze.js).
  * kind: 'stack' | 'share' | 'lines'. `line` overlays one series as a line on a stack.
  * `down` is stacked below zero. `shade` tints columns, `selected` outlines one, `labels` are written on the columns, `tip` replaces the hover rows.
  */
-export function plot({ columns, series, kind = 'stack', line, fmt, axis, onPick, height = 280, endLabels, total = true, name, down = [], shade, selected = -1, labels, tip }) {
+export function plot({ columns, series, kind = 'stack', line, fmt, axis, onPick, height = 280, endLabels, total = true, name, down = [], shade, selected = -1, labels, tip, likely }) {
   const box = h('div', { style: { 'min-height': `${height}px` } }); // keeps the page from jumping while it is redrawn
   const draw = () => {
     const W = Math.max(280, box.clientWidth || 800), n = columns.length;
@@ -44,18 +47,25 @@ export function plot({ columns, series, kind = 'stack', line, fmt, axis, onPick,
 
     const hover = s('rect', { x: 0, y: top, width: band, height: ih, fill: 'currentColor', 'fill-opacity': 0.05, visibility: 'hidden' });
     g.push(hover);
-    const dots = [];
-    const path = (values, color, width) => {
-      let d = '', pen = false;
-      values.forEach((v, i) => { if (v === null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`; pen = true; });
+    const dots = [], part = i => Boolean(columns[i]?.partial);
+    const path = (values, color, width, soft = part) => {
+      let d = '', dashed = '', pen = false;
+      values.forEach((v, i) => {
+        if (v === null) { pen = false; return; }
+        const at = `${X(i).toFixed(1)},${Y(v).toFixed(1)}`;
+        if (pen && (soft(i) || soft(i - 1))) dashed += `M${X(i - 1).toFixed(1)},${Y(values[i - 1]).toFixed(1)}L${at}`;
+        d += `${pen && !soft(i) && !soft(i - 1) ? 'L' : 'M'}${at}`; pen = true;
+      });
       const only = values.filter(v => v !== null).length === 1 && values.findIndex(v => v !== null);
-      if (only !== false) g.push(s('circle', { cx: X(only), cy: Y(values[only]), r: 4.5, fill: color }));
-      g.push(s('path', { d, fill: 'none', stroke: color, 'stroke-width': width || 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+      if (only !== false) g.push(s('circle', { cx: X(only), cy: Y(values[only]), r: 4.5, fill: color, 'fill-opacity': soft(only) ? 0.45 : 1 }));
+      const pen0 = { fill: 'none', stroke: color, 'stroke-width': width || 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' };
+      g.push(s('path', { d, ...pen0 }));
+      if (dashed) g.push(s('path', { d: dashed, ...pen0, 'stroke-dasharray': '3 5' }));
     };
     const ring = (values, color, i) => values[i] !== null && values[i] !== undefined && dots.push(s('circle', { cx: X(i), cy: Y(values[i]), r: 4.5, fill: color, stroke: 'var(--surface)', 'stroke-width': 2 }));
 
     if (kind === 'lines') {
-      for (const x of [...series].reverse()) path(x.values, x.color, x.width);
+      for (const x of [...series].reverse()) path(x.values, x.color, x.width, x.soft ? i => x.soft.has(i) : part);
       if (endLabels) {
         const ends = series.map(x => { const i = x.values.findLastIndex(v => v !== null); return i < 0 ? null : { x, i, y: Y(x.values[i]) + 4 }; }).filter(Boolean);
         for (const e of ends) if (!ends.some(o => o !== e && o.i === e.i && Math.abs(o.y - e.y) < 14 && series.indexOf(o.x) < series.indexOf(e.x))) g.push(s('text', { x: X(e.i) + 8, y: e.y }, e.x.name));
@@ -64,21 +74,21 @@ export function plot({ columns, series, kind = 'stack', line, fmt, axis, onPick,
       const bw = Math.max(2, Math.min(24, band * 0.72));
       columns.forEach((_, i) => {
         let acc = 0;
-        const parts = series.filter(x => x.values[i] > 0);
+        const parts = series.filter(x => x.values[i] > 0), light = part(i) ? { 'fill-opacity': 0.45 } : {};
         parts.forEach((x, k) => {
           const v = kind === 'share' ? x.values[i] / totals[i] : x.values[i];
           const y1 = Y(acc + v), full = Y(acc) - y1, gap = k && full > 3 ? 2 : 0;
-          if (full >= 0.5) g.push(s('path', { d: k === parts.length - 1 ? roundedTop(X(i) - bw / 2, y1, bw, full - gap, 4) : `M${X(i) - bw / 2},${y1}h${bw}v${full - gap}h${-bw}z`, fill: x.color }));
+          if (full >= 0.5) g.push(s('path', { d: k === parts.length - 1 ? roundedTop(X(i) - bw / 2, y1, bw, full - gap, 4) : `M${X(i) - bw / 2},${y1}h${bw}v${full - gap}h${-bw}z`, fill: x.color, ...light }));
           acc += v;
         });
         let deep = 0;
         const under = down.filter(x => x.values[i] > 0);
         under.forEach((x, k) => {
           const y0 = Y(-deep), full = Y(-deep - x.values[i]) - y0, gap = k && full > 3 ? 2 : 0;
-          if (full >= 0.5) g.push(s('path', { d: k === under.length - 1 ? roundedBottom(X(i) - bw / 2, y0 + gap, bw, full - gap, 4) : `M${X(i) - bw / 2},${y0 + gap}h${bw}v${full - gap}h${-bw}z`, fill: x.color }));
+          if (full >= 0.5) g.push(s('path', { d: k === under.length - 1 ? roundedBottom(X(i) - bw / 2, y0 + gap, bw, full - gap, 4) : `M${X(i) - bw / 2},${y0 + gap}h${bw}v${full - gap}h${-bw}z`, fill: x.color, ...light }));
           deep += x.values[i];
         });
-        const text = labels?.(i);
+        const text = labels?.(i) ?? (columns[i].running && kind === 'stack' && acc > 0 ? 'so far' : null);
         if (text && band >= text.length * 7 + 6) g.push(s('text', { x: X(i), y: deep > acc ? Y(-deep) + 14 : Y(acc) - 5, 'text-anchor': 'middle' }, text));
       });
       if (line && kind === 'stack') path(line.values, line.color, 2);
@@ -102,8 +112,10 @@ export function plot({ columns, series, kind = 'stack', line, fmt, axis, onPick,
       if (total && kind !== 'lines' && series.length > 1) rows.push({ name: 'Total', value: fmt(totals[at]) });
       if (tip) rows.splice(0, rows.length, ...tip(at));
       if (!rows.length) rows.push({ name: 'Nothing', value: fmt(0) });
+      const c = columns[at];
+      if (c.running && likely && kind !== 'share') rows.push({ name: 'Likely by the end', value: fmt(likely) });
       const r = svg.getBoundingClientRect();
-      showTip(cx ?? r.left + X(at) * r.width / W, cy ?? r.top + 40, columns[at].label, rows);
+      showTip(cx ?? r.left + X(at) * r.width / W, cy ?? r.top + 40, partLabel(c), rows);
     };
     const leave = () => { hover.setAttribute('visibility', 'hidden'); layer.replaceChildren(); hideTip(); };
     const index = e => { const r = svg.getBoundingClientRect(); return Math.floor(((e.clientX - r.left) * W / r.width - left) / band); };
