@@ -16,14 +16,17 @@ export async function exportRules(locked) {
   toast(locked ? `Exported ${sizeOf(S.rules)}, encrypted with your password.` : `Exported ${sizeOf(S.rules)}. The file is not encrypted: keep it somewhere safe.`);
 }
 
+/** A file may not allow outside requests: that is asked for here only. */
+const quiet = r => { r.accounts.outside = S.rules.accounts?.outside === true; return r; };
+
 /** What the file holds, opened with the password when it is encrypted. */
 async function contents(file) {
   const j = JSON.parse(await file.text());
-  if (!vault.isLocked(j)) return readRules(j);
+  if (!vault.isLocked(j)) return quiet(readRules(j));
   const what = j.what === 'categories' ? 'categories' : 'categories-export';
   // Made with this password, or with the same key (the password since changed): no need to ask.
-  if (vault.ready()) { try { return readRules(await vault.open(what, j)); } catch { /* another key */ } }
-  return readRules(await askPassword(file.name, async pw => { const key = await vault.unlock(j.key, pw); return key && vault.open(what, j, key); }));
+  if (vault.ready()) { try { return quiet(readRules(await vault.open(what, j))); } catch { /* another key */ } }
+  return quiet(readRules(await askPassword(file.name, async pw => { const key = await vault.unlock(j.key, pw); return key && vault.open(what, j, key); })));
 }
 
 function askPassword(name, tryIt) {

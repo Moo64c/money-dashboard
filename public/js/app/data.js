@@ -1,4 +1,5 @@
 // From files to categorized transactions: loading, saving, category choices, the language model.
+import { LINE_KINDS } from '../lines.js';
 import { findAccounts } from '../accounts.js';
 import { day, findRecurring, groupBy } from '../analyze.js';
 import { ownMoves, foreignAccounts, foreignPlaces } from '../foreign.js';
@@ -7,7 +8,9 @@ import { toast } from '../dom.js';
 import { enrich, textsToRead, txKey } from '../enrich.js';
 import * as files from '../files.js';
 import { CATEGORIES, GROUPS, METHODS, useOwnCategories } from '../lexicon.js';
+import { isSymbol } from '../market.js';
 import { ReadError, readWorkbook } from '../readers.js';
+import { SECTORS } from '../sectors.js';
 import * as store from '../store.js';
 import { detectLayout, extract, mergeFiles } from '../table.js';
 import { norm } from '../text.js';
@@ -17,16 +20,19 @@ import { openImport } from './import-check.js';
 import { askReplace, replacedText } from './replace.js';
 import { importRules } from './backup.js';
 import { HUSHED } from './notices.js';
+import { addReport, isPdf, openReport } from './reports.js';
 import { $, RULES_KIND, S, count, money, noAccounts, noRules } from './state.js';
 
 export async function addFiles(list) {
-  const problems = [], offers = [];
-  let added = 0, n = 0;
+  const problems = [], offers = [], passwords = [];
+  let added = 0, reports = 0, n = 0;
   for (const file of list) {
     if (list.length > 5) { $('status').textContent = `Reading file ${++n} of ${list.length}…`; await new Promise(r => setTimeout(r)); }
     try {
       if (/\.json$/i.test(file.name)) { await importRules(file); continue; }
-      const found = (await readWorkbook(file.name, await file.arrayBuffer())).map(sheet => ({ file: file.name, sheet, layout: detectLayout(sheet) }));
+      const buffer = await file.arrayBuffer(), bytes = new Uint8Array(buffer);
+      if (isPdf(file.name, bytes)) { const r = await addReport(file.name, bytes, passwords); if (r.added) reports++; if (r.text) problems.push(r.text); continue; }
+      const found = (await readWorkbook(file.name, buffer)).map(sheet => ({ file: file.name, sheet, layout: detectLayout(sheet) }));
       const copy = x => S.sheets.some(y => !y.demo && y.file === x.file && y.sheet.name === x.sheet.name && y.sheet.rows.length === x.sheet.rows.length && JSON.stringify(y.sheet.rows) === JSON.stringify(x.sheet.rows));
       if (found.some(copy)) { problems.push(`${file.name} is already here.`); continue; }
       found.forEach(readSheet);
@@ -58,16 +64,19 @@ export async function addFiles(list) {
       toast(replacedText(offers, chosen), 'Undo', () => { S.sheets = before; rebuild(); keepFiles(); });
     }
   } else if (problems.length) toast(problems.join(' '));
-  if (added) { rebuild(); keepFiles(); }
+  if (reports) S.tab = 'investments';
+  if (added) rebuild(); else if (reports) render(); else if (list.length > 5) renderTop();
+  if (added || reports) keepFiles();
 }
 
 /** Saves the files as they are now. Made-up data is never saved. */
 export async function keepFiles() {
   if (S.guest) return;
   const mine = S.sheets.filter(x => !x.demo);
-  if (!mine.length && S.sheets.length) return;
+  if (!mine.length && S.sheets.length && !S.reports.length) return;
   try {
-    await (mine.length ? files.save(mine.map(({ file, sheet, layout, edited }) => ({ file, sheet, layout, edited }))) : files.clear());
+    const all = [...mine.map(({ file, sheet, layout, edited }) => ({ file, sheet, layout, edited })), ...S.reports.map(({ file, report }) => ({ file, report }))];
+    await (all.length ? files.save(all) : files.clear());
     if (!S.kept) { S.kept = true; renderTop(); }
   } catch (e) {
     console.error(e);
@@ -80,13 +89,14 @@ export async function restoreFiles() {
   try {
     const saved = await files.load();
     // Columns are worked out afresh, so a better reader helps old files too, unless they were corrected by hand.
-    S.sheets = saved.map(x => ({ ...x, layout: x.edited ? x.layout : detectLayout(x.sheet) }));
+    S.reports = saved.filter(x => x.report).map(openReport);
+    S.sheets = saved.filter(x => !x.report).map(x => ({ ...x, layout: x.edited ? x.layout : detectLayout(x.sheet) }));
     S.stuck = false;
     S.sheets.forEach(readSheet);
     if (S.sheets.length) combine(); else { S.raw = S.tx = []; render(); }
   } catch (e) {
     console.error(e);
-    S.sheets = []; S.raw = S.tx = []; S.stuck = true;
+    S.sheets = []; S.reports = []; S.raw = S.tx = []; S.stuck = true;
     render();
     toast('Your saved files could not be opened. Press Clear, then add them again.');
   }
@@ -124,6 +134,10 @@ function readAccounts(a) {
     names: Object.fromEntries(Object.entries(only(a.names, str)).map(([k, v]) => [k, v.slice(0, 60)])),
     kinds: only(a.kinds, v => ACCOUNT_KINDS.includes(v)),
     rates: Object.fromEntries(Object.entries(only(a.rates, Array.isArray)).filter(([k]) => /^[A-Z]{3}$/.test(k)).map(([k, list]) => [k, list.filter(r => Number.isFinite(r?.t) && r.value > 0 && Number.isFinite(r.value)).map(r => ({ t: r.t, value: r.value }))]).filter(([, l]) => l.length)),
+    sectors: only(a.sectors, v => Boolean(SECTORS[v])),
+    symbols: only(a.symbols, isSymbol),
+    lines: Object.fromEntries(Object.entries(only(a.lines, v => LINE_KINDS.includes(v?.kind) || str(v?.of))).map(([k, v]) => [k, { ...(LINE_KINDS.includes(v.kind) ? { kind: v.kind } : {}), ...(str(v.of) ? { of: v.of } : {}) }])),
+    outside: a.outside === true, // not the older "live", which was switched on without asking first
     merged: only(a.merged, str),
     moved: only(a.moved, str),
     balances: Object.fromEntries(Object.entries(only(a.balances, Array.isArray)).map(([k, list]) => [k, list.filter(b => Number.isFinite(b?.t) && Number.isFinite(b?.value)).map(b => ({ t: b.t, value: b.value }))]).filter(([, l]) => l.length)),
@@ -145,7 +159,7 @@ export function mergeRules(mine, theirs) {
     payees.push(p);
   }
   const a = mine.accounts ?? noAccounts(), b = r.accounts ?? noAccounts(), both = k => ({ ...a[k], ...b[k] });
-  return { cats: { ...mine.cats, ...r.cats }, payees: payees.filter(p => p.name || p.out || p.in), single: { ...mine.single, ...r.single }, words: r.words.reduce(withRule, mine.words), links: { ...mine.links, ...r.links }, accounts: { names: both('names'), kinds: both('kinds'), merged: both('merged'), moved: both('moved'), balances: both('balances'), rates: both('rates') } };
+  return { cats: { ...mine.cats, ...r.cats }, payees: payees.filter(p => p.name || p.out || p.in), single: { ...mine.single, ...r.single }, words: r.words.reduce(withRule, mine.words), links: { ...mine.links, ...r.links }, accounts: { names: both('names'), kinds: both('kinds'), merged: both('merged'), moved: both('moved'), balances: both('balances'), rates: both('rates'), sectors: both('sectors'), symbols: both('symbols'), lines: both('lines'), outside: a.outside === true } };
 }
 export const ruleId = w => JSON.stringify([norm(w.text ?? ''), norm(w.like ?? ''), w.min ?? null, w.max ?? null, w.method ?? '', w.dir ?? (CATEGORIES[w.cat]?.group === 'income' ? 'in' : 'out')]);
 /** Adds a rule; one with the same conditions is replaced, keeping a name or category the new one does not set. */

@@ -11,7 +11,7 @@ export async function readWorkbook(name, buffer) {
   if (!b.length) throw new ReadError('The file is empty.');
   if (b[0] === 0x50 && b[1] === 0x4b) return readXlsx(buffer);
   if (b[0] === 0xd0 && b[1] === 0xcf) return readXls(buffer, text => new ReadError(text));
-  if (b[0] === 0x25 && b[1] === 0x50) throw new ReadError('PDF statements are not supported. Export the same period as Excel or CSV from your bank.');
+  if (b[0] === 0x25 && b[1] === 0x50) throw new ReadError('Bank statements cannot be read from a PDF. Export the same period as Excel or CSV from your bank.');
   return readText(name, b);
 }
 

@@ -8,7 +8,8 @@ A balance day by day for the next months, from what is already known: salary day
 
 ## 2. Accounts, next
 
-- A value over time for investments that grow without paying out: only a balance you enter shows growth.
+- A value over time for investments that grow without paying out: only a balance you enter, or an investment report you use as the balance, shows growth.
+- Investment reports: gain and tax on each holding since it was bought, not only since the first report (is the printed cost in shekels or in the holding's currency?), and dividends as income. Start in `public/js/broker.js` and `public/js/app/views/investments.js`.
 - Card statements as accounts of their own, with what is owed on each card.
 - Card statements charged in another currency are still left out; they could join at the rates of the foreign account.
 - Several bank files of different accounts: they are separate when the file prints an account number; otherwise they are one.
@@ -25,7 +26,6 @@ Start with the first, and only if the filters feel slow to use.
 
 ## Already suggested, not yet wanted
 
-- Returns after inflation: needs a price index table shipped with the app and updated every month.
 - Instalments still owed.
 - Budgets per category.
 - A checklist of months by account and card, showing which files are missing.

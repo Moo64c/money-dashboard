@@ -8,7 +8,15 @@ import { S, money } from './state.js';
 
 /* ---------- colours: a slot belongs to a thing, not to its rank ---------- */
 
-export const slot = n => `var(--s${n})`;
+/** Nine and up are the same eight, paler, and from seventeen paler still: only pies go that far, and there every part is also named beside it. */
+export const slot = n => (n > 8 ? `color-mix(in srgb, var(--s${(n - 1) % 8 + 1}) ${n > 16 ? 32 : 58}%, var(--surface))` : `var(--s${n})`);
+/** How many parts a pie shows by name: seven at least, then as many as it takes to leave a twentieth, 24 at most. totals: biggest first. */
+export function enough(totals) {
+  let left = sum(totals), n = 0;
+  const whole = left;
+  while (n < totals.length && n < 24 && (n < 7 || left > whole * 0.05)) left -= totals[n++];
+  return n;
+}
 export const groupColor = cat => slot(slotOf(cat));
 
 /** Everything spending or income can be divided by. */
@@ -22,23 +30,24 @@ export const SPLITS = {
   none: { name: 'Nothing', of: () => 'all', title: () => 'Total' },
 };
 
-export function seriesFrom(list, split, scale, bs) {
+/** wide: for a pie, which has room for more parts than columns do. */
+export function seriesFrom(list, split, scale, bs, wide = false) {
   const { of: idOf, title: nameOf } = SPLITS[split];
   const totals = [...groupBy(list, idOf)].map(([id, r]) => [id, sum(r.map(x => x.abs))]).sort((a, b) => b[1] - a[1]);
   if (split === 'group') {
     const m = pivot(list, scale, bs, idOf);
     return totals.map(([id, t]) => ({ id, name: nameOf(id), slot: GROUPS[id].slot || 9, color: slot(GROUPS[id].slot), values: m.get(id) || [], total: t })).sort((a, b) => a.slot - b.slot);
   }
-  const known = S.slots[split] ||= new Map();
+  const known = wide ? S.slots[`${split}|pie`] ||= new Map(S.slots[split]) : S.slots[split] ||= new Map();
   const isGray = id => split === 'category' && id === 'other';
-  const top = totals.map(t => t[0]).filter(id => !isGray(id)).slice(0, 7);
+  const named = totals.filter(t => !isGray(t[0])), top = named.slice(0, wide ? enough(named.map(t => t[1])) : 7).map(t => t[0]);
   if (split === 'category') for (const id of top) if (CATEGORIES[id].slot) known.set(id, CATEGORIES[id].slot);
   const used = new Set();
   for (const id of top) if (known.has(id)) used.has(known.get(id)) ? known.delete(id) : used.add(known.get(id));
   for (const id of top) if (!known.has(id)) { let n = 1; while (used.has(n)) n++; known.set(id, n); used.add(n); }
   const keep = new Set(top), m = pivot(list, scale, bs, x => (keep.has(idOf(x)) ? idOf(x) : '~rest'));
   const out = top.map(id => ({ id, name: nameOf(id), slot: known.get(id), color: slot(known.get(id)), values: m.get(id) || [], total: totals.find(t => t[0] === id)[1] })).sort((a, b) => a.slot - b.slot);
-  if (m.has('~rest')) { const n = totals.length - top.length; out.push({ id: '~rest', name: n === 1 ? nameOf(totals.find(t => !keep.has(t[0]))[0]) : `${n} others`, slot: 9, color: slot(0), values: m.get('~rest'), total: sum(m.get('~rest')) }); }
+  if (m.has('~rest')) { const n = totals.length - top.length; out.push({ id: '~rest', name: n === 1 ? nameOf(totals.find(t => !keep.has(t[0]))[0]) : `${n} others`, slot: 99, color: slot(0), values: m.get('~rest'), total: sum(m.get('~rest')) }); }
   return out;
 }
 

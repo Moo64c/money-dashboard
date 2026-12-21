@@ -13,6 +13,7 @@ import { renderView } from '../frame.js';
 import { notice } from '../notices.js';
 import { S, axis, count, iso, money } from '../state.js';
 import { card, slot } from '../ui.js';
+import { investmentLines } from './investments.js';
 
 const KIND_SLOT = { bank: 3, treasury: 6, deposit: 1, savings: 4, securities: 2, pension: 5, own: 7, other: 0, loan: 8 };
 const bankName = b => (S.banks.length > 1 || b.no ? `Bank account${b.no ? ` ${b.no}` : ''}` : 'Bank account');
@@ -39,7 +40,7 @@ export function picture() {
 
 export function accountsView(v) {
   const p = picture();
-  if (!p.banks.length && !S.accounts.length && !S.foreign.length) return [h('section', { class: 'card' }, h('p', {}, 'No bank balance or transfers to savings, investments, other accounts or loans were found.'))];
+  if (!p.banks.length && !S.accounts.length && !S.foreign.length) return [h('section', { class: 'card' }, h('p', {}, 'No bank balance or transfers to savings, investments, other accounts or loans were found.')), ...investmentLines()];
   const kpi = (label, value, sub, cls) => h('div', { class: `kpi ${cls || ''}` }, h('div', { class: 'muted' }, label), h('div', { class: 'v' }, value), h('div', { class: 'd' }, sub));
   const rated = p.abroad.filter(q => q.rate !== null);
   const placed = new Set(S.accounts.flatMap(a => a.rows.map(x => x.src)));
@@ -54,6 +55,7 @@ export function accountsView(v) {
     ...p.abroad.filter(q => q.rate === null).map(q => h('div', { class: 'notice alert' }, `The ${q.name} is not in the totals: no conversion between your accounts was found to take an exchange rate from.`, h('button', { type: 'button', class: 'link', onclick: () => { S.open = `fx|${q.a.id}`; renderView(); document.querySelector('.fxrate input[type=number]')?.focus(); } }, 'Enter a rate'))),
     p.unknown.length > 0 && notice('accounts-unknown', {}, `Not counted in the total, because nothing says what is in ${p.unknown.length === 1 ? 'it' : 'them'}: ${p.unknown.map(q => q.name).join(', ')}. Click one and enter its balance on any date; the rest is built from the transfers.`),
     where(p, v),
+    ...investmentLines(),
     h('div', { class: 'two' }, returns(v), agree(v)),
     overTime(v),
   ];

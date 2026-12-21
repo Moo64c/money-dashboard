@@ -1,23 +1,28 @@
 # syntax=docker/dockerfile:1
 # Everything the page needs is fetched once, here, and checked against a fixed checksum.
-# The running container never goes online.
-# The two npm packages come from the npm registry itself, as published: a CDN copy can differ
+# The running container goes online only for live prices, and only once you switch them on (nginx.conf).
+# The npm packages come from the npm registry itself, as published: a CDN copy can differ
 # (unpkg once served a different file to GitHub's build machines). Both the archives and the files
 # taken out of them are checked.
 FROM scratch AS npm
 ADD --checksum=sha256:5414fb47b11ae2a8c10a3aac68f833e6fb6e9bde03e9e612ad7da3ea9e9d2663 https://registry.npmjs.org/@huggingface/transformers/-/transformers-4.3.2.tgz /transformers.tgz
 ADD --checksum=sha256:0de27582f3e3189dec4a2082513a0af1ea79ae7fd3039bbfe634a526e173cbe0 https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.31.0-dev.20260914-8d85527a0.tgz /ort.tgz
+# Reads investment reports (Apache-2.0). The "legacy" build also runs in browsers that are not the newest.
+ADD --checksum=sha256:7461aefcd27c4ef0dd76f9ca5760f09466eb6b3f934432670c12132e7b3d6faa https://registry.npmjs.org/pdfjs-dist/-/pdfjs-dist-6.5.438.tgz /pdfjs.tgz
 FROM nginx:alpine AS unpack
 COPY --from=npm / /npm/
 RUN mkdir /out && cd /out \
  && tar -xzf /npm/transformers.tgz --strip-components=2 package/dist/transformers.min.js \
  && tar -xzf /npm/ort.tgz --strip-components=2 package/dist/ort-wasm-simd-threaded.asyncify.wasm package/dist/ort-wasm-simd-threaded.asyncify.mjs \
+ && mkdir pdfjs && tar -xzf /npm/pdfjs.tgz -C pdfjs --strip-components=3 package/legacy/build/pdf.min.mjs package/legacy/build/pdf.worker.min.mjs \
  && printf '%s  %s\n' \
       8b5a3171f8876bab2b1820a7d65eb87628e3d30bb5ea85b9dd398e76eb34decb transformers.min.js \
       49871f5a4409519797e127440868a6d1923339d9185907f301a5b2a1d90af082 ort-wasm-simd-threaded.asyncify.wasm \
       0966b6105cd936744498aa60df7a22cbd47af3374dbc64a9ab561c08a71e3611 ort-wasm-simd-threaded.asyncify.mjs \
+      522ad2c83bc8a0010e7f0cc60d0892b77c8d2bf2c9702dc12288311d94270f42 pdfjs/pdf.min.mjs \
+      b4c8353ded0d88d2e2009574a29eb4e0c3ff7e942ecdf51ef5f71566a9667f31 pdfjs/pdf.worker.min.mjs \
     | sha256sum -c - \
- && chmod 644 *
+ && chmod 755 pdfjs && chmod 644 *.* pdfjs/*
 
 FROM scratch AS vendor
 COPY --from=unpack /out/ /
@@ -41,6 +46,7 @@ COPY --from=page /site /
 FROM nginx:alpine
 COPY --from=vendor / /usr/share/nginx/html/vendor/
 COPY nginx.conf /etc/nginx/nginx.conf
+COPY market.conf /etc/nginx/market.conf
 COPY public /usr/share/nginx/html
 # Home of the saved categories. A new volume takes over this owner.
 RUN mkdir /data && chown nginx:nginx /data

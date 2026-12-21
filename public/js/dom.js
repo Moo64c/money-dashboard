@@ -26,11 +26,12 @@ export function showTip(x, y, title, rows = []) {
   const t = tip();
   t.replaceChildren(h('div', { class: 't' }, bdi(title)), ...rows.map(r => h('div', { class: 'r' }, h('i', { style: { background: r.color || 'transparent' } }), h('span', {}, bdi(r.name)), h('b', {}, r.value))));
   t.hidden = false;
+  if (!t.matches(':popover-open')) t.showPopover(); // above an open dialog too
   const b = t.getBoundingClientRect();
   t.style.left = `${Math.max(8, x + 16 + b.width > innerWidth ? x - b.width - 16 : x + 16)}px`;
   t.style.top = `${Math.max(8, Math.min(y - 12, innerHeight - b.height - 8))}px`;
 }
-export const hideTip = () => { tip().hidden = true; };
+export const hideTip = () => { const t = tip(); if (t.matches(':popover-open')) t.hidePopover(); t.hidden = true; };
 
 let timer;
 export function toast(text, action, run) {

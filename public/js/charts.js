@@ -136,6 +136,56 @@ export function plot({ columns, series, kind = 'stack', line, fmt, axis, onPick,
 }
 
 /**
+ * One price over time: points [{t, price}], drawn by date, on a scale that need not start at zero. marks [{t, price,
+ * shape: 'up' | 'down' | 'dot', color, name, value, more: [{name, value}]}] are put on it; level is a dashed line across.
+ */
+export function priceChart({ points, marks = [], level = null, fmt, axis, name, height = 300 }) {
+  const box = h('div', { style: { 'min-height': `${height}px` } }), DAY = 864e5, few = points.length <= 40;
+  const date = (t, o) => new Date(t).toLocaleDateString('en-GB', { timeZone: 'UTC', ...o });
+  const draw = () => {
+    const W = Math.max(280, box.clientWidth || 800), H = height, left = 58, right = 12, top = 12, bottom = 26, iw = W - left - right, ih = H - top - bottom;
+    const t0 = Math.min(points[0].t, ...marks.map(m => m.t)), t1 = Math.max(points.at(-1).t, ...marks.map(m => m.t)), prices = [...points, ...marks].map(p => p.price).concat(level ?? []);
+    const low = Math.min(...prices), high = Math.max(...prices), { step } = niceMax(Math.max(high - low, high * 0.02)), min = Math.floor(low / step + 1e-9) * step, max = Math.max(min + step, Math.ceil(high / step - 1e-9) * step);
+    const X = t => left + (t - t0) / Math.max(DAY, t1 - t0) * iw, Y = v => top + ih - (v - min) / (max - min) * ih, g = [];
+    for (let k = 0; min + k * step <= max + step / 2; k++) {
+      const v = min + k * step, y = Math.round(Y(v)) + 0.5;
+      g.push(s('line', { class: 'grid', x1: left, x2: W - right, y1: y, y2: y }), s('text', { x: left - 8, y: y + 4, 'text-anchor': 'end' }, step < 100 ? fmt(v) : axis(v)));
+    }
+    const label = (t, text) => { const x = X(t); if (x >= left + 10 && x <= W - right - 14) g.push(s('text', { x, y: H - 6, 'text-anchor': 'middle' }, text)); }, room = Math.max(2, Math.floor(iw / 70));
+    if (t1 - t0 < 80 * DAY) { const every = Math.max(1, Math.ceil((t1 - t0) / DAY / room)); for (let t = t0; t <= t1; t += every * DAY) label(t, date(t, { day: 'numeric', month: 'short' })); }
+    else {
+      const a = new Date(t0), months = (t1 - t0) / DAY / 30.4, every = [1, 2, 3, 6, 12, 24].find(k => months / k <= room) ?? 24;
+      for (let y = a.getUTCFullYear(), m = 0, t; (t = Date.UTC(y, m)) <= t1; m += every) if (t >= t0) label(t, new Date(t).getUTCMonth() ? date(t, { month: 'short' }) : String(new Date(t).getUTCFullYear()));
+    }
+    if (level !== null) g.push(s('line', { x1: left, x2: W - right, y1: Y(level), y2: Y(level), stroke: 'var(--ink-2)', 'stroke-width': 1.5, 'stroke-dasharray': '5 5' }));
+    g.push(s('path', { d: points.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)},${Y(p.price).toFixed(1)}`).join(''), fill: 'none', stroke: 'var(--s1)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    if (few) for (const p of points) g.push(s('circle', { cx: X(p.t), cy: Y(p.price), r: 3.5, fill: 'var(--s1)' }));
+    const sign = m => { const x = X(m.t), y = Y(m.price), k = m.shape === 'up' ? -1 : 1; return m.shape === 'dot' ? s('circle', { class: 'sign dot', cx: x, cy: y, r: 4.5, fill: m.color, stroke: 'var(--surface)', 'stroke-width': 1.5 }) : s('path', { class: `sign ${m.shape}`, d: `M${x},${y + 8 * k}L${x - 7.5},${y - 5.5 * k}h15z`, fill: m.color, stroke: 'var(--surface)', 'stroke-width': 2, 'paint-order': 'stroke' }); };
+    g.push(...[...marks].sort((a, b) => (b.shape === 'dot') - (a.shape === 'dot')).map(sign));
+    const layer = s('g', {}), hit = s('rect', { x: left - 8, y: 0, width: iw + 16, height: H, fill: 'transparent' });
+    const svg = s('svg', { class: 'plot', viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', tabindex: 0, 'aria-label': `${name}. Use the arrow keys to go through ${marks.length ? 'what you did with it, which is also in the table below' : 'the prices'}.` }, g, layer, hit);
+    const nearest = t => points.reduce((a, p) => (Math.abs(p.t - t) < Math.abs(a.t - t) ? p : a));
+    const show = (t, cx, cy) => {
+      const here = marks.filter(m => Math.abs(X(m.t) - X(t)) < 7), m0 = here.length ? here.reduce((a, m) => (Math.abs(m.t - t) < Math.abs(a.t - t) ? m : a)) : null, p = nearest(m0 ? m0.t : t), at = m0 ? m0.t : p.t, same = here.filter(m => m.t === at);
+      layer.replaceChildren(s('line', { x1: X(at), x2: X(at), y1: top, y2: top + ih, stroke: 'var(--axis)' }), ...(Math.abs(p.t - at) <= 4 * DAY ? [s('circle', { cx: X(p.t), cy: Y(p.price), r: 4.5, fill: 'var(--s1)', stroke: 'var(--surface)', 'stroke-width': 2 })] : []), ...same.map(sign));
+      const r = svg.getBoundingClientRect(), rows = same.flatMap(m => [{ color: m.color, name: m.name, value: m.value }, ...(m.more ?? [])]);
+      if (Math.abs(p.t - at) <= 4 * DAY) rows.push({ color: 'var(--s1)', name: 'Price', value: fmt(p.price) });
+      showTip(cx ?? r.left + X(at) * r.width / W, cy ?? r.top + 40, date(at, { day: 'numeric', month: 'short', year: 'numeric' }), rows);
+    };
+    const leave = () => { layer.replaceChildren(); hideTip(); };
+    hit.addEventListener('pointermove', e => { const r = svg.getBoundingClientRect(); show(t0 + ((e.clientX - r.left) * W / r.width - left) / iw * (t1 - t0), e.clientX, e.clientY); });
+    hit.addEventListener('pointerleave', leave); svg.addEventListener('blur', leave);
+    const stops = [...new Set((marks.length ? marks : points).map(m => m.t))].sort((a, b) => a - b);
+    let k = stops.length;
+    svg.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); k = Math.max(0, Math.min(stops.length - 1, k + (e.key === 'ArrowRight' ? 1 : -1))); show(stops[k]); } });
+    box.replaceChildren(svg);
+  };
+  let width = 0;
+  new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w && w !== width) { width = w; draw(); } }).observe(box);
+  return box;
+}
+
+/**
  * The split of one total: parts [{id, name, color, total}]. Every part is also in the list beside it, with its amount,
  * so nothing has to be read off an angle. onPick(id) makes parts clickable; "others" never is.
  */

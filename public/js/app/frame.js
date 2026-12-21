@@ -1,4 +1,5 @@
 // The page around the views: filters, categories, tabs, buttons.
+import { outsideSwitch } from './outside.js';
 import { day, groupBy, sum } from '../analyze.js';
 import { demoSheet } from '../demo.js';
 import { bdi, h, hideTip } from '../dom.js';
@@ -10,7 +11,7 @@ import { hasRules } from './choices.js';
 import { clearFiles, rebuild } from './data.js';
 import { counted, earned, matches, range, setFilter, side, slice, turn } from './filter.js';
 import { openImport } from './import-check.js';
-import { exportPdf } from './pdf.js';
+import { openExport } from './export.js';
 import { catDot, categoriesFor, dot } from './picker.js';
 import { $, S, axis, count, iso, noFilters } from './state.js';
 import { unsure } from './ui.js';
@@ -20,6 +21,7 @@ import { explore } from './views/explore.js';
 import { flowView } from './views/flow.js';
 import { incomeView } from './views/income.js';
 import { accountsView } from './views/accounts.js';
+import { investmentsView } from './views/investments.js';
 import { overview } from './views/overview.js';
 import { payees } from './views/payees.js';
 import { recurringView } from './views/recurring.js';
@@ -27,7 +29,7 @@ import { reviewView } from './views/review.js';
 import { transactions } from './views/transactions.js';
 import { years } from './views/years.js';
 
-const VIEWS = { overview: ['Overview', overview], review: ['Review', reviewView], flow: ['Cash flow', flowView], income: ['Income', incomeView], accounts: ['Accounts', accountsView], years: ['Compare years', years], explore: ['Explore', explore], payees: ['Payees', payees], recurring: ['Recurring', recurringView], cards: ['Cards', cardsView], tx: ['Transactions', transactions], sort: ['Categorize', categorize] };
+const VIEWS = { overview: ['Overview', overview], review: ['Review', reviewView], flow: ['Cash flow', flowView], income: ['Income', incomeView], accounts: ['Accounts', accountsView], investments: ['Investments', investmentsView], years: ['Compare years', years], explore: ['Explore', explore], payees: ['Payees', payees], recurring: ['Recurring', recurringView], cards: ['Cards', cardsView], tx: ['Transactions', transactions], sort: ['Categorize', categorize] };
 
 export const nothing = () => [h('section', { class: 'card' }, h('p', {}, 'Nothing matches these filters. '), h('button', { type: 'button', class: 'btn more', onclick: () => resetFilters() }, 'Reset filters'))];
 const resetFilters = () => { S.f = noFilters(); S.scale = 'month'; S.zoomedFrom = null; render(); };
@@ -73,6 +75,7 @@ function categoryBar() {
   const changed = f.period !== '36' || f.cats || f.payee || f.q || f.min !== '' || f.max !== '' || f.savings || f.returned || f.cards;
   const both = S.tab === 'tx', way = h('div', { class: 'seg way', role: 'group', 'aria-label': 'Spending or income' }, [...(both ? [['both', 'Both']] : []), ['out', 'Spending'], ['in', 'Income']].map(([v, name]) => h('button', { type: 'button', 'aria-pressed': String(v === (both && S.txAll ? 'both' : S.dir)), onclick: () => { v === 'both' ? turn('out', true) : turn(v, false); document.querySelector('.way [aria-pressed="true"]')?.focus({ preventScroll: true }); } }, name)));
   // Cash flow shows both sides at once, so there is nothing to switch or pick.
+  if (S.tab === 'investments') return []; // the reports have dates of their own
   if (['flow', 'accounts', 'review'].includes(S.tab)) return f.payee || changed ? [h('div', { class: 'cats' }, f.payee && off(S.payees.get(f.payee)?.name ?? f.payee, { payee: null }), f.savings && off('Savings counted', { savings: false }), f.returned && off('Returned savings counted', { returned: false }), f.cards && off('Card bills counted', { cards: false }), h('button', { type: 'button', class: 'link', onclick: resetFilters }, 'Reset'))] : [];
   return [
     h('div', { class: 'cats', role: 'group', 'aria-label': 'Category groups' }, side() === S.dir && !['cards', 'recurring', 'income'].includes(S.tab) && way,
@@ -100,9 +103,10 @@ export function renderTop() {
   const theme = h('button', { type: 'button', class: 'btn', onclick: () => { document.documentElement.dataset.theme = isDark ? 'light' : 'dark'; renderTop(); } }, isDark ? 'Light' : 'Dark');
   // Locking is starting again from the password screen.
   const lock = !S.guest && h('button', { type: 'button', class: 'btn', title: 'Close the dashboard until the password is given again', onclick: () => location.reload() }, 'Lock');
-  if (!S.sheets.length) { status.replaceChildren(S.guest ? 'Nothing is being saved' : ''); actions.replaceChildren(...(S.stuck ? [h('button', { type: 'button', class: 'btn', onclick: clearFiles }, 'Clear')] : []), theme, lock || ''); return; }
+  if (!S.sheets.length && !S.reports.length) { status.replaceChildren(S.guest ? 'Nothing is being saved' : ''); actions.replaceChildren(...(S.stuck ? [h('button', { type: 'button', class: 'btn', onclick: clearFiles }, 'Clear')] : []), outsideSwitch() || '', theme, lock || ''); return; }
   const ok = sum(S.sheets.map(x => x.result.check.ok)), total = sum(S.sheets.map(x => x.result.check.total)), skipped = sum(S.sheets.map(x => x.result.skipped.length));
-  const bits = [count(S.raw.length + S.foreignRows.length, 'transaction')];
+  const bits = S.sheets.length ? [count(S.raw.length + S.foreignRows.length, 'transaction')] : [];
+  if (S.reports.length) bits.push(count(S.reports.length, 'investment report'));
   if (S.tx.length) bits.push(`${day(S.start)} to ${day(S.end)}`);
   if (total) bits.push(ok === total ? 'running balance checks out' : `running balance breaks in ${count(total - ok, 'place')}`);
   if (skipped) bits.push(`${count(skipped, 'row')} skipped`);
@@ -119,25 +123,27 @@ export function renderTop() {
   actions.replaceChildren(
     h('button', { type: 'button', class: 'btn', onclick: () => $('file').click() }, 'Add file'),
     h('button', { type: 'button', class: 'btn', onclick: openImport }, 'Check import'),
-    h('button', { type: 'button', class: 'btn', title: 'Everything in the current filter, as a document', onclick: exportPdf }, 'Export PDF'),
+    S.tx.length > 0 || S.reports.some(x => x.result) ? h('button', { type: 'button', class: 'btn', title: 'A PDF or an Excel file, with the parts you choose', onclick: openExport }, 'Export') : '',
     h('button', { type: 'button', class: 'btn', title: S.guest ? 'Starts again. Nothing saved is touched.' : 'Removes your files from this browser. Your category choices stay.', onclick: clearFiles }, 'Clear'),
-    theme, lock || '');
+    outsideSwitch() || '', theme, lock || '');
 }
 
 export function render() {
   hideTip();
   renderTop();
   const main = $('main');
-  if (!S.sheets.length) {
+  if (!S.sheets.length && !S.reports.length) {
     main.replaceChildren(h('div', { class: 'empty' }, h('div', { class: 'zone' },
       h('h2', {}, 'Drop your Bank Leumi files here'),
-      h('p', {}, 'The account movements (.xlsx) and the card statements (.xls, one per card and month), as downloaded from Leumi’s website. Add them all at once, overlapping periods are fine.'),
+      h('p', {}, 'The account movements (.xlsx) and the card statements (.xls, one per card and month), as downloaded from Leumi’s website. Add them all at once, overlapping periods are fine. Monthly investment reports (.pdf) can be added too.'),
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary', onclick: () => $('file').click() }, 'Choose files'), h('button', { type: 'button', class: 'btn', onclick: () => { const sheet = demoSheet(); S.sheets = [{ demo: true, file: 'Made-up data', sheet, layout: detectLayout(sheet) }]; rebuild(); } }, 'Try it with made-up data'))),
       h('p', { class: 'after' }, S.guest ? 'Your files stay on this computer and nothing is saved: a refresh forgets them.' : 'Your files stay on this computer. They are kept in this browser, encrypted with your password, until you press Clear.'),
       h('p', { class: 'after' }, h('button', { type: 'button', class: 'link', onclick: pickImport }, 'Import category choices'), ' exported earlier, here or in another browser.'),
       hasRules() && h('p', { class: 'after' }, `${count(S.rules.payees.length + S.rules.words.length + Object.keys(S.rules.single).length, 'saved category choice')} will be applied.`)));
     return;
   }
+  // Investment reports alone: there is nothing to filter, so there are no tabs.
+  if (!S.sheets.length) { main.replaceChildren(h('div', { id: 'view' }, investmentsView(), h('p', { class: 'muted' }, 'Add your bank files to see the rest of the dashboard.'))); return; }
   if (!S.tx.length) { main.replaceChildren(h('div', { class: 'empty' }, h('div', { class: 'zone' }, h('h2', {}, 'No transactions found yet'), h('p', {}, 'Tell the dashboard which columns hold the date and the amount.'), h('button', { type: 'button', class: 'btn primary', onclick: openImport }, 'Choose columns')))); return; }
   const focus = document.activeElement?.closest?.('.filters') ? document.activeElement.getAttribute('aria-label') : null;
   main.replaceChildren(h('div', { class: 'filterbox' }, filterBar(), h('div', { id: 'catbar' })), h('div', { class: 'tabs', role: 'tablist' }, Object.entries(VIEWS).map(([id, [name]]) => h('button', { type: 'button', role: 'tab', id: `tab-${id}`, onclick: () => go(id), onkeydown: e => { const ids = Object.keys(VIEWS), d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = ids[(ids.indexOf(id) + d + ids.length) % ids.length]; go(n); $(`tab-${n}`).focus(); } } }, name))), h('div', { id: 'view', role: 'tabpanel' }));
@@ -147,12 +153,14 @@ export function render() {
 
 export function renderView() {
   hideTip();
+  if (!S.sheets.length) { render(); return; } // investment reports alone have no tabs
   for (const id of Object.keys(VIEWS)) { const b = $(`tab-${id}`); b.setAttribute('aria-selected', String(id === S.tab)); b.tabIndex = id === S.tab ? 0 : -1; }
+  document.querySelector('.filterbox').hidden = S.tab === 'investments';
   const v = slice(), loose = v.now.filter(x => x.method === 'check' && unsure(x));
   const todo = new Set(v.now.filter(x => x.conf === 'none' && x.method !== 'check').map(x => `${x.payeeId}|${x.out}`)).size + groupChecks(loose, S.checksBy).length;
   $('tab-sort').textContent = todo ? `Categorize (${todo})` : 'Categorize';
   const wrong = S.statements.filter(q => ['near', 'missing'].includes(q.state)).length;
   $('tab-cards').textContent = wrong ? `Cards (${wrong})` : 'Cards';
   $('catbar').replaceChildren(...categoryBar());
-  $('view').replaceChildren(...(v.now.length || ['flow', 'accounts', 'review'].includes(S.tab) ? VIEWS[S.tab][1](v) : nothing()).flat().filter(Boolean));
+  $('view').replaceChildren(...(v.now.length || ['flow', 'accounts', 'investments', 'review'].includes(S.tab) ? VIEWS[S.tab][1](v) : nothing()).flat().filter(Boolean));
 }

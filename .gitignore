@@ -12,3 +12,6 @@ node_modules
 *categories*.json
 # Invented data, for the test of the old Excel format.
 !test/old-format.xls
+
+# What scripts/mask-report.mjs writes.
+masked-report*.txt

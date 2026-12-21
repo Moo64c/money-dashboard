@@ -6,19 +6,19 @@ export const RULES_KIND = 'spending-dashboard-categories';
 export const noFilters = () => ({ period: '36', from: null, to: null, cats: null, payee: null, q: '', min: '', max: '', savings: false, returned: false, cards: false });
 
 export const noRules = () => ({ payees: [], single: {}, words: [], links: {}, cats: {}, accounts: noAccounts() });
-/** Your choices about accounts: names, kinds, merges, payments moved, and balances you entered. */
-export const noAccounts = () => ({ names: {}, kinds: {}, merged: {}, moved: {}, balances: {}, rates: {} });
+/** Your choices about accounts: names, kinds, merges, payments moved, balances you entered, the sectors and tickers of investments, and whether to ask for live prices. */
+export const noAccounts = () => ({ names: {}, kinds: {}, merged: {}, moved: {}, balances: {}, rates: {}, sectors: {}, symbols: {}, lines: {}, outside: false });
 export const noDraft = () => ({ text: '', min: '', max: '', method: '', cat: '' });
 
 // Everything lives in this object. S.rules, your own category choices, is saved by the container (store.js);
-// S.sheets, the uploaded files, is kept in this browser until "Clear" (files.js).
+// S.sheets, the uploaded files, and S.reports, the investment reports, are kept in this browser until "Clear" (files.js).
 export const S = {
-  sheets: [], raw: [], tx: [], payees: new Map(), recurring: [], rules: noRules(), kept: true, stuck: false, open: false, guest: false, unsaved: false, saving: true, loaded: false,
+  sheets: [], reports: [], raw: [], tx: [], payees: new Map(), recurring: [], rules: noRules(), kept: true, stuck: false, open: false, guest: false, unsaved: false, saving: true, loaded: false,
   currency: null, duplicates: 0, statements: [], bills: [], accounts: [], banks: [], foreignRows: [], foreign: [], rates: {}, cardNames: new Map(), start: 0, end: 0, f: noFilters(), tab: 'overview', tables: new Set(), hidden: new Set(), slots: {},
   scale: 'month', yearMode: 'cumulative', yearTable: 'avg', x: { split: 'category', scale: 'month', as: 'stack' }, repeats: new Set(),
   flow: { show: 'both', scale: 'month', start: 1, split: 'none', versus: 'before', only: 'all', at: null },
-  answers: new Map(), reading: null, modelFailed: false,
-  sort: { payees: ['total', -1], tx: ['t', -1] }, limit: 100, open: null, dir: 'out', todo: 'none', picked: new Set(), several: false, catsAs: 'bars', cardsShow: 'all', txAll: true, zoomedFrom: null, reviewed: null, draft: noDraft(), checksBy: 'similar',
+  span: null, madeOf: 'holding', stock: 'mine', lines: { all: null, alike: true, show: 50 }, sectorsOpen: false, ret: { id: null, from: null, div: true, tax: true, real: false }, out: { as: 'pdf', off: new Set() }, answers: new Map(), reading: null, modelFailed: false,
+  sort: { payees: ['total', -1], tx: ['t', -1], inv: ['value', -1] }, limit: 100, open: null, dir: 'out', todo: 'none', picked: new Set(), several: false, catsAs: 'bars', cardsShow: 'all', txAll: true, zoomedFrom: null, reviewed: null, draft: noDraft(), checksBy: 'similar',
 };
 
 /* ---------- formatting ---------- */

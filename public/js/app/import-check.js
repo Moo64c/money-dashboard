@@ -4,6 +4,7 @@ import { bdi, h, toast } from '../dom.js';
 import { clean } from '../text.js';
 import { combine, keepFiles, readSheet } from './data.js';
 import { render } from './frame.js';
+import { checksOf } from './reports.js';
 import { $, S, count, money } from './state.js';
 
 const ROLE_NAMES = { date: 'Date', description: 'Description', details: 'More details', memo: 'Note', debit: 'Money out', credit: 'Money in', amount: 'Amount (one column)', charged: 'Amount charged', balance: 'Balance', bankCategory: 'Bank’s own category', type: 'Transaction type', ref: 'Reference', chargeDate: 'Date the card was charged', card: 'Card number' };
@@ -29,8 +30,10 @@ export function openImport() {
             h('label', {}, 'Currency code', h('input', { class: 'field', value: l.currency ?? r.currency ?? '', maxLength: 3, placeholder: 'ILS', onchange: e => { const c = e.target.value.trim().toUpperCase(); try { if (c) new Intl.NumberFormat('en', { style: 'currency', currency: c }); l.currency = c || undefined; redo(); } catch { toast('Use a three-letter code such as ILS, EUR or USD.'); } } }))),
           r.tx.length > 0 && h('div', { class: 'scroll sample' }, h('table', {}, h('thead', {}, h('tr', {}, ['Date', 'Description', 'Details', 'Amount'].map((t, k) => h('th', { class: k === 3 && 'num' }, t)))), h('tbody', {}, r.tx.slice(0, 4).map(q => h('tr', {}, h('td', {}, day(q.t)), h('td', {}, bdi(q.desc)), h('td', {}, bdi(q.details)), h('td', { class: 'num' }, q.amount.toLocaleString('en', { minimumFractionDigits: 2 }))))))),
           r.skipped.length > 0 && h('details', {}, h('summary', { class: 'muted' }, 'Skipped rows'), r.skipped.slice(0, 20).map(q => h('p', { class: 'muted' }, `Row ${q.row}: `, bdi(q.cells.join(' · '))))),
-          h('button', { type: 'button', class: 'link more', onclick: () => { S.sheets.splice(i, 1); dirty = true; S.sheets.length ? draw() : d.close(); } }, 'Remove this file'));
+          h('button', { type: 'button', class: 'link more', onclick: () => { S.sheets.splice(i, 1); dirty = true; S.sheets.length || S.reports.length ? draw() : d.close(); } }, 'Remove this file'));
       }),
+      ...S.reports.map(x => h('div', { class: 'file' }, h('h3', {}, bdi(x.file)), x.result ? [h('p', { class: 'muted' }, `Investment report of ${day(x.result.t)}`), checksOf(x.result).map(c => h('p', { class: 'muted' }, `${c.good ? '✓' : '✗'} ${c.text}`))] : h('p', { class: 'muted' }, 'This report can no longer be read. Add the PDF again.'),
+        h('button', { type: 'button', class: 'link more', onclick: () => { S.reports = S.reports.filter(y => y !== x); dirty = true; S.sheets.length || S.reports.length ? draw() : d.close(); } }, 'Remove this report'))),
       h('footer', {}, h('button', { type: 'button', class: 'btn primary', onclick: () => d.close() }, 'Done')));
   };
   let dirty = false;

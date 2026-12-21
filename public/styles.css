@@ -175,6 +175,8 @@ tfoot td { font-weight: 620; border-top: 1px solid var(--axis); }
 .catpick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .catpick:hover { border-color: var(--axis); }
 .catpick.none, .unsure .catpick { border: 1px dashed var(--axis); background: transparent; }
+#view:first-child { padding-top: 16px; } .notice.live details { flex-basis: 100%; } .sector .nm { min-width: 0; } .sector input.field { width: 110px; } .ticks { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-bottom: 14px; } label.check { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; } .return .kpi { margin-bottom: 12px; } .return .kpi .v { font-size: 30px; } .return .kpi .v span { font-size: 18px; }
+.sectors { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 24px; margin-top: 10px; } .sector { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-width: 0; } .sector bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sector .field { flex: none; max-width: 190px; } label.inline { margin: 0; } .pie + details { margin-top: 14px; } td.mini .mid { min-width: 90px; }
 .pie { display: flex; flex-wrap: wrap; gap: 20px 28px; align-items: center; }
 .pie .ring { position: relative; flex: 0 1 240px; min-width: 200px; margin: 0 auto; }
 .pie svg { display: block; width: 100%; } .pie path { stroke: var(--surface); stroke-width: 1.7; } .pie path.go { cursor: pointer; } .pie path.dim { opacity: .35; }
@@ -198,7 +200,7 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--focus); 
 .scale { display: inline-flex; align-items: center; gap: 2px; color: var(--ink-2); font-size: 12px; }
 .scale i { width: 16px; height: 10px; border-radius: 2px; } .scale span { margin: 0 6px; }
 
-.tip { position: fixed; z-index: 50; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 9px 12px; max-width: 320px; font-size: 13px; }
+.tip { position: fixed; inset: auto; margin: 0; color: var(--ink); z-index: 50; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 9px 12px; max-width: 320px; font-size: 13px; }
 .tip .t { color: var(--ink-2); margin-bottom: 4px; }
 .tip .r { display: grid; grid-template-columns: 12px auto 1fr; gap: 7px; align-items: center; }
 .tip .r i { height: 3px; border-radius: 2px; }
@@ -220,17 +222,23 @@ dialog .newcat p { margin: 0; min-height: 1.4em; } dialog .newcat footer { margi
 td .link + .link { margin-inline-start: 12px; }
 dialog .file { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 16px; }
 dialog label.check { display: flex; align-items: center; gap: 8px; font-weight: 600; } dialog .file .tag { font-size: 12px; }
+dialog:has(.export) { width: min(640px, 94vw); } .export { display: grid; gap: 14px; justify-items: start; } .export p { margin: 0; font-size: 13px; } .export footer { justify-self: end; margin: 0; } .export .parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px 28px; width: 100%; } .export fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 7px; align-content: start; } .export legend { padding: 0; margin-bottom: 8px; } .export fieldset > label.check { font-weight: 400; padding-inline-start: 22px; }
+.stock td.when, .lines td.when { white-space: nowrap; } .lines label.check { margin-bottom: 10px; } .lines td .field { max-width: 190px; }
+dialog:has(.asking) { width: min(660px, 94vw); } .asking { display: grid; gap: 12px; } .asking footer { margin-top: 4px; } .asking td { vertical-align: top; } .btn.switch[aria-checked="true"] b { color: var(--good); }
+dialog:has(.stock) { width: min(980px, 96vw); } .stock > header { display: flex; justify-content: space-between; align-items: start; gap: 16px; margin-bottom: 14px; } .stock h3 { margin: 22px 0 6px; } .stock > p { margin: 8px 0; }
+.stock .kpis { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); align-items: start; gap: 14px 24px; margin-bottom: 10px; } .stock .kpi .v { font-size: 19px; } .stock .above { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; margin: 16px 0 10px; } .legend .mark { font-size: 11px; font-weight: 400; }
 dialog footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 dialog .sample td, dialog .sample th { font-size: 12.5px; padding: 4px 8px; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 
 @media (max-width: 900px) {
-  .two { grid-template-columns: 1fr; }
+  .two { grid-template-columns: minmax(0, 1fr); }
   .kpis { grid-template-columns: 1fr 1fr; } .kpi.hero { grid-column: 1 / -1; }
 }
 @media (max-width: 600px) {
   main { padding: 0 14px 48px; } .top { padding: 12px 14px; }
   .driver { grid-template-columns: minmax(0, 1fr) 80px auto; gap: 8px; } .driver .muted { grid-column: 1 / -1; margin-top: -4px; font-size: 13px; }
-  .card { padding: 14px; } .filters { position: static; } .kpi.hero .v { font-size: 40px; }
+  dialog:has(.stock) { padding: 16px; } .stock .kpis { grid-template-columns: 1fr 1fr; gap: 10px 14px; } .stock .kpi .v { font-size: 16px; }
+  .card { padding: 14px; } .return .mini { display: none; } .tools .inline, .tools .inline .field { max-width: 100%; } .filters { position: static; } .kpi.hero .v { font-size: 40px; }
   .filters .search { max-width: none; }
   .picker .list { columns: 1; } .cats { flex-wrap: nowrap; overflow-x: auto; margin-inline: -14px; padding: 3px 14px; } .cats > * { flex: none; } .cats.inside { border: 0; }
 }
@@ -238,7 +246,7 @@ dialog .sample td, dialog .sample th { font-size: 12.5px; padding: 4px 8px; whit
 
 /* The PDF. Always in light colours, whatever the page uses. */
 #report { display: none; }
-@page { size: A4; margin: 14mm 12mm 16mm; @bottom-left { content: "Spending report"; font: 8pt system-ui, sans-serif; color: #777; } @bottom-right { content: counter(page) " / " counter(pages); font: 8pt system-ui, sans-serif; color: #777; } }
+@page { size: A4; margin: 14mm 12mm 16mm; @bottom-left { content: "Report"; font: 8pt system-ui, sans-serif; color: #777; } @bottom-right { content: counter(page) " / " counter(pages); font: 8pt system-ui, sans-serif; color: #777; } }
 @media print {
   :root { color-scheme: light !important; background: #fff !important; } body { background: #fff !important; }
   body:has(#report:not(:empty)) > :not(#report) { display: none !important; }
@@ -255,6 +263,7 @@ dialog .sample td, dialog .sample th { font-size: 12.5px; padding: 4px 8px; whit
   .rbar { display: flex; gap: 1.5pt; height: 12pt; margin-bottom: 6pt; } .rbar i { min-width: 1pt; flex-basis: 0; border-radius: 1.5pt; }
   .rsplit .g td { font-weight: 620; border-bottom-color: var(--axis); padding-top: 6pt; } .rsplit .deep { padding-left: 18pt !important; }
   .rchart { display: flex; gap: 2pt; height: 96pt; margin-bottom: 8pt; break-inside: avoid; } .rchart > div { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; } .rchart .col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: .6pt; border-bottom: 1px solid var(--axis); min-height: 0; } .rchart .col i { display: block; flex: none; } .rchart span { font-size: 6.5pt; color: var(--ink-2); text-align: center; white-space: nowrap; overflow: visible; } .rchart .part .col i { opacity: .45; }
+  #report .rpart h3, #report .rpies h3 { font-size: 10.5pt; margin: 12pt 0 4pt; break-after: avoid; } #report .rpart .sum td { font-weight: 650; border-top: 1px solid var(--axis); } #report .rchart.low { height: 100pt; } .rchart.low > div { max-width: 34pt; } .rpies { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18pt; } .rpies > div { break-inside: avoid; } #report .pie { display: block; } #report .pie .ring { width: 130pt; margin: 0 auto 6pt; } #report .pie .hole strong { font-size: 11pt; } #report .pie .hole { font-size: 7pt; } #report .slice { padding: 1.5pt 0; gap: 5pt; font-size: 8pt; }
   .rmonths { font-size: 7.5pt; } #report .rmonths th { font-size: 7pt; } #report .rmonths th, #report .rmonths td { padding: 2pt 3pt; } .rmonths .sum td { font-weight: 650; border-top: 1px solid var(--axis); } .rmonths .sw { width: 6pt; height: 6pt; }
   .rtag { display: inline-flex; align-items: center; gap: 4pt; border: .7pt solid transparent; border-radius: 99px; padding: 1pt 6pt; font-size: 8pt; line-height: 1.25; background: color-mix(in srgb, var(--c) 16%, #fff); } .rtag i { width: 6pt; height: 6pt; border-radius: 2pt; background: var(--c); flex: none; } .rtag.maybe { background: none; border: .7pt dashed var(--axis); }
   .rledger { margin-bottom: 14pt; } .rledger .month th { border: 0; padding: 8pt 0 3pt !important; color: var(--ink); } .rledger .month div { display: flex; justify-content: space-between; align-items: baseline; } .rledger .month b { font-size: 12pt; } .rledger .month span { font-size: 9pt; }
