@@ -85,4 +85,6 @@ The published page holds no one's data. Whoever opens it keeps their files and c
 
 - Your data is tied to the browser and the address. The container at localhost and the page on GitHub do not share anything; move category choices across with **Export encrypted** on one and **Import** on the other.
 - All of an account's GitHub Pages sites share one address (`<user>.github.io`, or the account's own domain if it has one, with each repository in a folder), so they, and the account's main site, could read each other's browser storage. That is what the password is for: without it the data is unreadable, and the key exists only in the open tab's memory.
+- There are no live prices: the page may not contact anyone, so it suggests running the container for them.
+- After a new version is published, refresh the page to get it. Scripts and styles get a new address with every change, so an old version is never mixed with a new one.
 - GitHub can change the page. If that worries you, run the container instead.

@@ -34,12 +34,18 @@ ADD --chmod=755 --checksum=sha256:66fc00f5f29afcaff34092e1bdd20008ca3918265a82fb
 
 # The same page for GitHub Pages (docker build --target pages --output site .): no container, so category choices
 # stay in the browser, and the security policy goes in the page because Pages sends none.
+# Pages lets browsers keep every file for 10 minutes, so scripts and styles get an address made from their contents:
+# a new version is never mixed with old files, and a refresh is enough to get it.
 FROM nginx:alpine AS page
 COPY public /site
 COPY --from=vendor / /site/vendor/
 RUN sed -i -e 's|<meta name="keeps" content="container">|<meta name="keeps" content="browser">|' \
       -e "s|<meta charset=\"utf-8\">|<meta charset=\"utf-8\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; worker-src 'self'; form-action 'none'; base-uri 'none'\">|" /site/index.html \
- && grep -q 'content="browser"' /site/index.html && grep -q "connect-src 'none'" /site/index.html
+ && grep -q 'content="browser"' /site/index.html && grep -q "connect-src 'none'" /site/index.html \
+ && v=$(cd /site && find js styles.css -type f | sort | xargs sha256sum | sha256sum | cut -c1-12) \
+ && mv /site/js "/site/js-$v" && mv /site/styles.css "/site/styles-$v.css" \
+ && sed -i -e "s|src=\"js/app.js\"|src=\"js-$v/app.js\"|" -e "s|href=\"styles.css\"|href=\"styles-$v.css\"|" /site/index.html \
+ && grep -q "src=\"js-$v/app.js\"" /site/index.html && grep -q "href=\"styles-$v.css\"" /site/index.html
 FROM scratch AS pages
 COPY --from=page /site /
 

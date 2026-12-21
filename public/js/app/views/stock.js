@@ -5,7 +5,7 @@ import { bdi, h, hideTip } from '../../dom.js';
 import { GAINS_TAX, inShekels, payersOf } from '../../portfolio.js';
 import { SECTORS } from '../../sectors.js';
 import { fits, lastYear, paidWhile, priceOn, storyOf } from '../../stock.js';
-import { allowOutside, canAsk } from '../outside.js';
+import { allowOutside, canAsk, runLocally } from '../outside.js';
 import { historyOf, isLive, symbolFor, withLive } from '../live.js';
 import { idOfRow, investments, worth } from '../reports.js';
 import { $, S, count, money } from '../state.js';
@@ -69,7 +69,7 @@ function body(q, id, symbol, got, draw, close) {
   ].filter(m => m.price && m.t >= from && m.t <= to + 3 * DAY);
   const has = x => marks.some(m => m.shape === x.shape), key = [['Price', { color: 'var(--s1)', line: true }], has(BUY) && ['Bought', BUY], has(SELL) && ['Sold', SELL], has(PAID) && ['Dividend', PAID], average !== null && ['Average price you paid', { color: 'var(--ink-2)', line: true }]].filter(Boolean);
   const grew = shown.length > 1 ? shown.at(-1).price / shown[0].price - 1 : null;
-  const why = history ? null : !canAsk ? 'The daily price needs the dashboard’s own container. This is the price in each report.' : !isLive() ? 'This is the price in each report. The price of every day needs requests outside the dashboard, which are off.'
+  const why = history ? null : !canAsk ? 'This is the price in each report. For the price of every day, run the dashboard on your own computer.' : !isLive() ? 'This is the price in each report. The price of every day needs requests outside the dashboard, which are off.'
     : !symbol ? `This is the price in each report. ${gone ? 'Its ticker is not known.' : 'For the price of every day, type its ticker above the figures in the Investments tab.'}` : !got ? 'Getting the price of every day…'
       : got.history ? `Yahoo’s ${symbol} is far from the prices in your reports, so it is probably another security. This is the price in each report.${gone ? '' : ' You can change the ticker in the Investments tab.'}`
         : got.none ? `Yahoo knows no ${symbol}. This is the price in each report.${gone ? '' : ' You can change the ticker in the Investments tab.'}` : 'The price of every day could not be fetched, so this is the price in each report. Open this again in a minute.';
@@ -84,7 +84,7 @@ function body(q, id, symbol, got, draw, close) {
     shown.length > 1 ? [h('div', { class: 'legend' }, key.map(([t, x]) => h('span', { class: 'k' }, x.line ? h('i', { class: 'ln', style: { background: x.color } }) : h('b', { class: 'mark', style: { color: x.color }, 'aria-hidden': 'true' }, { up: '▲', down: '▼', dot: '●' }[x.shape]), t))),
       priceChart({ name: `Price of ${name}`, points: shown, marks, level: average, fmt: cost, axis: v => (code ? money(v / 100, 0, code) : plain(v)) })]
       : h('p', { class: 'muted' }, 'The reports have only one price for it, which is too little for a graph.'),
-    why && h('p', { class: 'muted', role: 'status' }, why, ' ', canAsk && !isLive() && h('button', { type: 'button', class: 'link', onclick: () => allowOutside().then(() => openStock(q.no, id)) }, 'Turn on live prices…')),
+    why && h('p', { class: 'muted', role: 'status' }, why, ' ', !canAsk && runLocally(), canAsk && !isLive() && h('button', { type: 'button', class: 'link', onclick: () => allowOutside().then(() => openStock(q.no, id)) }, 'Turn on live prices…')),
     made(q, story, net, gross),
     h('h3', {}, 'What you did with it'),
     rows.length ? h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ['Date', 'What'].map(t => h('th', {}, t)), ['Quantity', 'Price', 'Price since then', 'Realized', 'Money'].map(t => h('th', { class: 'num' }, t)))),

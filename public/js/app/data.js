@@ -221,7 +221,7 @@ function askModel() {
   clearTimeout(idle);
   S.reading = { done: 0, total: texts.length };
   const stop = failed => { S.reading = null; S.modelFailed = failed; if (failed) { worker.terminate(); worker = null; renderTop(); } };
-  worker ||= new Worker('js/model-worker.js', { type: 'module' });
+  worker ||= new Worker(new URL('../model-worker.js', import.meta.url), { type: 'module' });
   worker.onerror = e => { e.preventDefault(); console.error('Model worker:', e.message); stop(true); };
   worker.onmessage = ({ data }) => {
     if (data.error) { console.error('Model:', data.error); stop(true); return; }

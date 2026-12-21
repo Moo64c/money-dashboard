@@ -10,7 +10,7 @@ import { GAINS_TAX, dividends, missing, movers, payersOf, putIn, resultOf, total
 import { SECTORS, aboutOf } from '../../sectors.js';
 import { changeAccounts } from '../choices.js';
 import { go, renderView } from '../frame.js';
-import { allowOutside, blockOutside, canAsk } from '../outside.js';
+import { allowOutside, blockOutside, canAsk, runLocally } from '../outside.js';
 import { isLive, live, refreshLive, symbolFor, withLive } from '../live.js';
 import { notice } from '../notices.js';
 import { checksOf, idOfRow as idOf, investments, worth } from '../reports.js';
@@ -76,7 +76,7 @@ function notices(q) {
 /** Where the prices come from: the switch, how old they are, and the tickers. */
 function livePanel(q) {
   const t = q.list.at(-1).result.t;
-  if (!canAsk) return null;
+  if (!canAsk) return notice('live-local', {}, `Prices are from the report of ${day(t)}. For today’s prices, run the dashboard on your own computer: this page is not allowed to contact any other address. What you added here does not move there by itself.`, runLocally());
   if (!isLive()) return notice('live-off', {}, `Prices are from the report of ${day(t)}. Today’s prices need requests outside the dashboard, which are off.`,
     h('button', { type: 'button', class: 'btn', onclick: allowOutside }, 'Turn on live prices…'));
   const off = h('button', { type: 'button', class: 'link', onclick: blockOutside }, 'Turn off');

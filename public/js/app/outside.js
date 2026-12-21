@@ -8,6 +8,8 @@ import { renderTop } from './frame.js';
 import { wanted } from './live.js';
 
 export const canAsk = !inBrowser; // the GitHub Pages copy has no container to ask through
+/** Where the published copy sends you for live prices: how to run the dashboard on your own computer. */
+export const runLocally = () => h('a', { href: 'https://github.com/Moo64c/money-dashboard#readme', target: '_blank', rel: 'noopener noreferrer' }, 'How to run it on your computer');
 export const isAllowed = () => canAsk && S.rules.accounts?.outside === true;
 
 let running = new AbortController();
